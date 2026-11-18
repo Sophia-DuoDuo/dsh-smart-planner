@@ -1,0 +1,62 @@
+{
+  "name": "dsh-smart-planner",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Task planner for DeepSeek Harness: staged daily plans, buffer days, capacity board, evening review, a pinned assistant chat, and a fish task popover in every conversation header.",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "assets/icon-180.png",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-api-session-controller",
+        "@deepseek-ai/dsh-client-ui-workspace",
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  },
+  "license": "MIT",
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "deepseek",
+    "task-planner",
+    "productivity",
+    "scheduling"
+  ],
+  "engines": {
+    "dsh": ">=0.2.2-rc.3"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Sophia-DuoDuo/dsh-smart-planner.git"
+  },
+  "homepage": "https://github.com/Sophia-DuoDuo/dsh-smart-planner#readme",
+  "bugs": {
+    "url": "https://github.com/Sophia-DuoDuo/dsh-smart-planner/issues"
+  }
+}

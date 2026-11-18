@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Smart task planner",
+    "description": "Turns a project name, due date, type, level, total hours, and buffer choice into staged daily tasks. A capacity board shows scheduled/limit/remaining/content, next-30-days view, buffer days, and free slots; a 21:30 review lets unfinished tasks move to a buffer day or the next free slot. On first install it creates a pinned fixed chat named Smart Task Planner and sends one welcome request (one model call); a pale-blue fish before every conversation title opens today’s tasks on click and the fixed chat on double-click."
+  }
+}
