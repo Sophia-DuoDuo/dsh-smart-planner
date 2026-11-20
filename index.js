@@ -10,7 +10,7 @@ import os from 'node:os'
 import path from 'node:path'
 
 export const name = 'smart-planner'
-export const inject = ['webServer', 'tools']
+export const inject = ['connection', 'webServer', 'tools']
 
 const ROUTE = '/api/smart-planner'
 
@@ -802,10 +802,20 @@ export function apply(ctx, config = {}) {
     res.end(JSON.stringify(value))
   }
 
+  /** Reject cross-site/unauthenticated callers before reading any route input. */
+  const rejected = (req, res) => {
+    const rejection = ctx.connection.requestRejection(req)
+    if (rejection === undefined) return false
+    res.statusCode = rejection
+    res.end()
+    return true
+  }
+
   ctx.effect(() => ctx.webServer.register({
     kind: 'prefix',
     path: ROUTE,
     handler: async (req, res) => {
+      if (rejected(req, res)) return
       const url = new URL(req.url, 'http://localhost')
       const sub = url.pathname.slice(ROUTE.length) || '/state'
       try {
