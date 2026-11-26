@@ -31,6 +31,26 @@ const TYPES = {
   other: { label: '其他', weight: 2 },
 }
 
+const MBTI = ['intj', 'intp', 'entj', 'entp', 'infj', 'infp', 'enfj', 'enfp', 'istj', 'isfj', 'estj', 'esfj', 'istp', 'isfp', 'estp', 'esfp']
+const normalizeWorkStyle = (value) => MBTI.includes(String(value || '').toLowerCase()) ? String(value).toLowerCase() : 'neutral'
+const SESSION_RANGES = ['1-2', '2-3', '3-4', 'custom']
+const sessionRangeMax = (range, custom) => {
+  if (range === '1-2') return 2
+  if (range === '2-3') return 3
+  if (range === '3-4') return 4
+  return clamp(num(custom, 3), 0.25, 12)
+}
+const LEVEL_SCORE = { A: 3, B: 2, C: 1, D: 0 }
+const LEVEL_LABEL = { A: '重要且紧急', B: '重要不紧急', C: '紧急不重要', D: '不重要不紧急' }
+const normalizeLevel = (value, importance) => {
+  if (['A', 'B', 'C', 'D'].includes(value)) return value
+  const n = Number(importance)
+  if (n >= 3) return 'A'
+  if (n >= 2) return 'B'
+  if (n >= 1) return 'C'
+  if (n === 0) return 'D'
+  return 'B'
+}
 const REASONS = ['估时不准', '临时有事', '拖延', '卡住', '其他']
 const WEEK_LABEL = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 
@@ -42,6 +62,7 @@ const DEFAULTS = {
   highScore: 65,
   horizonDays: 120,
   dayCapacity: { 0: 8, 1: 5, 2: 2, 3: 8, 4: 6, 5: 5, 6: 8 },
+  workStyle: 'neutral',
 }
 
 const pad = (n) => String(n).padStart(2, '0')
@@ -59,6 +80,11 @@ const clamp = (n, a, b) => Math.min(b, Math.max(a, n))
 const num = (v, fallback) => { const n = Number(v); return Number.isFinite(n) ? n : fallback }
 const uid = (prefix) => `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`
 const stageDone = (s) => s.doneHours >= s.hours - 0.001
+const projectDone = (p) => Array.isArray(p.stages) && p.stages.length > 0 && p.stages.every(stageDone)
+const latestStageDoneAt = (p) => {
+  const done = p.stages.map((s) => s.doneAt).filter(Boolean).sort()
+  return done.length ? done[done.length - 1] : new Date().toISOString()
+}
 const timeText = (v, fallback) => /^\d{2}:\d{2}$/.test(String(v || '')) ? String(v) : fallback
 
 function emptyState() {
@@ -68,6 +94,8 @@ function emptyState() {
     projects: [],
     reviews: [],
     periods: [],
+    honors: [],
+    dayPlans: {},
     acks: {},
   }
 }
@@ -82,12 +110,15 @@ function normalize(raw) {
     morningTime: timeText(raw.settings?.morningTime, base.settings.morningTime),
     dayCapacity: { ...base.settings.dayCapacity, ...(raw.settings?.dayCapacity || {}) },
   }
+  settings.workStyle = normalizeWorkStyle(settings.workStyle)
   const state = {
     version: 1,
     settings,
     projects: Array.isArray(raw.projects) ? raw.projects : [],
     reviews: Array.isArray(raw.reviews) ? raw.reviews : [],
     periods: Array.isArray(raw.periods) ? raw.periods : [],
+    honors: Array.isArray(raw.honors) ? raw.honors : [],
+    dayPlans: raw.dayPlans && typeof raw.dayPlans === 'object' ? raw.dayPlans : {},
     acks: raw.acks && typeof raw.acks === 'object' ? raw.acks : {},
   }
   state.projects = state.projects.map((p) => {
@@ -114,6 +145,12 @@ function normalize(raw) {
     const wantedBuffer = /^\d{4}-\d{2}-\d{2}$/.test(String(p.bufferDate || '')) ? p.bufferDate : addDaysKey(due, -1)
     const bufferDate = p.buffer === 'day' && wantedBuffer > todayKey() ? wantedBuffer : null
     const buffer = bufferDate ? 'day' : 'none'
+    const level = normalizeLevel(p.level, p.importance)
+    const sessionConfigured = p.sessionRange != null || p.sessionCount != null || p.sessionMaxHours != null
+    const sessionRange = SESSION_RANGES.includes(p.sessionRange) ? p.sessionRange : '2-3'
+    const sessionMaxHours = clamp(num(p.sessionMaxHours, sessionRangeMax(sessionRange)), 0.25, 12)
+    const sessionCount = clamp(Math.round(num(p.sessionCount, 1)), 1, 60)
+    const sameDayRepeat = Boolean(p.sameDayRepeat)
     return {
       id: p.id || uid('p'),
       name: String(p.name || '未命名项目'),
@@ -121,14 +158,113 @@ function normalize(raw) {
       due,
       buffer,
       bufferDate,
-      importance: clamp(num(p.importance, 2), 1, 3),
+      level,
+      importance: LEVEL_SCORE[level],
+      sessionConfigured,
+      sessionRange,
+      sessionMaxHours,
+      sessionCount,
+      sameDayRepeat,
       createdAt: p.createdAt || new Date().toISOString(),
+      completedAt: stages.length > 0 && stages.every(stageDone)
+        ? (p.completedAt || latestStageDoneAt({ stages }) || new Date().toISOString())
+        : null,
       archived: Boolean(p.archived),
       totalHours: p.totalHours != null ? Math.max(0.25, num(p.totalHours, sum)) : sum,
       stages,
     }
   })
+  state.honors = state.honors.map((h) => ({
+    id: h.id || uid('h'),
+    projectId: String(h.projectId || ''),
+    projectName: String(h.projectName || '已完成项目'),
+    type: TYPES[h.type] ? h.type : 'other',
+    hours: Math.max(0, num(h.hours, 0)),
+    completedAt: h.completedAt || new Date().toISOString(),
+    awardedAt: h.awardedAt || h.completedAt || new Date().toISOString(),
+  })).filter((h) => h.projectName)
+  const dayPlans = {}
+  for (const [key, value] of Object.entries(state.dayPlans)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || !value || typeof value !== 'object' || !Array.isArray(value.tasks)) continue
+    dayPlans[key] = {
+      date: key,
+      savedAt: value.savedAt || new Date().toISOString(),
+      tasks: value.tasks.map((t) => ({
+        taskId: t.taskId || '', projectId: t.projectId || '', project: String(t.project || ''),
+        title: String(t.title || ''), hours: Math.max(0, num(t.hours, 0)), done: Boolean(t.done),
+      })).filter((t) => t.taskId || t.title),
+    }
+  }
+  state.dayPlans = dayPlans
   return state
+}
+
+
+function ensureHonor(state, p) {
+  if (!projectDone(p)) return false
+  if (!p.completedAt) p.completedAt = latestStageDoneAt(p)
+  const existing = state.honors.find((h) => h.projectId === p.id)
+  if (existing) {
+    if (existing.projectName !== p.name || existing.completedAt !== p.completedAt) {
+      existing.projectName = p.name
+      existing.completedAt = p.completedAt
+      existing.hours = round1(p.stages.reduce((a, st) => a + st.hours, 0))
+      existing.type = p.type
+      return true
+    }
+    return false
+  }
+  state.honors.push({
+    id: uid('h'),
+    projectId: p.id,
+    projectName: p.name,
+    type: p.type,
+    hours: round1(p.stages.reduce((a, st) => a + st.hours, 0)),
+    completedAt: p.completedAt,
+    awardedAt: new Date().toISOString(),
+  })
+  return true
+}
+
+/** Keep completion timestamps, awards and the 3-day cleanup in one place. */
+function rememberDayPlan(state, plan, date) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) return false
+  const day = (plan.days || []).find((d) => d.date === date)
+  if (!day) return false
+  const tasks = (day.tasks || []).map((t) => ({
+    taskId: t.taskId, projectId: t.projectId, project: t.project || '',
+    title: t.title || '', hours: round1(t.hours || 0), done: Boolean(t.done),
+  }))
+  const previous = state.dayPlans[date]
+  if (!tasks.length && previous && previous.tasks.length) return false
+  if (previous && JSON.stringify(previous.tasks) === JSON.stringify(tasks)) return false
+  state.dayPlans[date] = { date, savedAt: new Date().toISOString(), tasks }
+  return true
+}
+
+function syncCompletion(state) {
+  let changed = false
+  for (const p of state.projects) {
+    if (projectDone(p)) {
+      if (!p.completedAt) { p.completedAt = latestStageDoneAt(p); changed = true }
+      if (ensureHonor(state, p)) changed = true
+    } else if (p.completedAt) {
+      p.completedAt = null
+      changed = true
+    }
+  }
+  const keep = state.projects.filter((p) => {
+    if (!p.completedAt) return true
+    const day = String(p.completedAt).slice(0, 10)
+    return !/^\d{4}-\d{2}-\d{2}$/.test(day) || daysBetween(day, todayKey()) < 3
+  })
+  if (keep.length !== state.projects.length) { state.projects = keep; changed = true }
+  for (const key of Object.keys(state.dayPlans || {})) {
+    if (daysBetween(key, todayKey()) > 40) { delete state.dayPlans[key]; changed = true }
+  }
+  const sorted = [...state.honors].sort((a, b) => String(b.completedAt || '').localeCompare(String(a.completedAt || '')))
+  if (JSON.stringify(sorted) !== JSON.stringify(state.honors)) { state.honors = sorted; changed = true }
+  return changed
 }
 
 function roundQuarter(n) {
@@ -276,7 +412,7 @@ function buildPlan(state, fromKey) {
       const free = round1(day.capacity - day.used)
       const already = day.tasks.some((t) => t.taskId === item.stage.id)
       if (free >= 0.25 && (!item.high || already || day.high < s.maxHighPerDay)) {
-        const chunk = round1(Math.min(remaining, free))
+        const chunk = round1(Math.min(remaining, free, item.project.sessionMaxHours || 4))
         day.tasks.push({
           taskId: item.stage.id, projectId: item.project.id, project: item.project.name,
           type: item.project.type, title: item.stage.title, hours: chunk,
@@ -287,7 +423,10 @@ function buildPlan(state, fromKey) {
         if (item.high && !already) day.high += 1
         remaining = round1(remaining - chunk)
       }
-      i += 1
+      if (remaining > 0.01) {
+        const freeAfter = round1(day.capacity - day.used)
+        if (!(item.project.sameDayRepeat && freeAfter >= 0.25)) i += 1
+      }
     }
     if (remaining > 0.25) {
       unscheduled.push({
@@ -337,6 +476,8 @@ function board(state) {
     return {
       id: p.id, name: p.name, type: p.type, typeLabel: (TYPES[p.type] || TYPES.other).label,
       due: p.due, daysLeft: daysBetween(todayKey(), p.due), importance: p.importance,
+      level: p.level, levelLabel: LEVEL_LABEL[p.level] || '',
+      complete: projectDone(p), completedAt: p.completedAt || null,
       totalStages: p.stages.length, doneStages,
       totalHours: round1(totalHours), doneHours: round1(doneHours),
       rate: totalHours > 0 ? Math.round((doneHours / totalHours) * 100) : 0,
@@ -389,6 +530,49 @@ function summarize(state, from, to) {
     from, to, doneHours: round1(doneHours), plannedHours: round1(plannedHours),
     completedStages, totalStages, reasons,
   }
+}
+
+
+function reviewAdvice(state, record) {
+  const items = Array.isArray(record.items) ? record.items : []
+  const planned = round1(items.reduce((a, it) => a + num(it.hours, 0), 0))
+  const done = round1(items.reduce((a, it) => a + (it.done ? num(it.hours, 0) : 0), 0))
+  const rate = planned > 0 ? done / planned : 0
+  const open = items.filter((it) => !it.done)
+  const reasonCount = {}
+  for (const it of open) {
+    const key = it.reason || '未说明'
+    reasonCount[key] = (reasonCount[key] || 0) + 1
+  }
+  const topReason = Object.entries(reasonCount).sort((a, b) => b[1] - a[1])[0]?.[0] || ''
+  const style = state.settings.workStyle || 'neutral'
+  const tips = []
+  if (planned > 0) {
+    if (rate >= 0.85) {
+      tips.push(`完成率 ${Math.round(rate * 100)}%，节奏稳。下周只保留 1 个最高优先级项目，不要额外加码，给突发事项留出余量。`)
+    } else if (rate < 0.6) {
+      tips.push(`完成率 ${Math.round(rate * 100)}%，本周排期偏满。下周把总任务量下调 15%–20%，或减少一个阶段，先保住核心截止。`)
+    } else {
+      tips.push(`完成率 ${Math.round(rate * 100)}%，接近真实容量。把未完成项拆成 30–60 分钟的小块，先推进最接近截止的一项。`)
+    }
+  }
+  if (topReason === '估时不准') tips.push('下次给这类任务按上次实际用时上调 20%，不要沿用原估时。')
+  else if (topReason === '临时有事') tips.push('给每个项目留 1 个缓冲日；临时事项集中到下午的固定时段，不挤占高专注任务。')
+  else if (topReason === '拖延') tips.push('把卡住的任务改成 15 分钟启动版，只做最小动作；完成后不追加新任务。')
+  else if (topReason === '卡住') tips.push('先写下具体卡点，再用 20 分钟只解决它；不要整块重做。')
+  const type = String(style || '').toUpperCase()
+  const group = ['INTJ', 'INTP', 'ENTJ', 'ENTP'].includes(type) ? 'analyst'
+    : ['INFJ', 'INFP', 'ENFJ', 'ENFP'].includes(type) ? 'diplomat'
+      : ['ISTJ', 'ISFJ', 'ESTJ', 'ESFJ'].includes(type) ? 'sentinel'
+        : ['ISTP', 'ISFP', 'ESTP', 'ESFP'].includes(type) ? 'explorer' : ''
+  const styleTip = {
+    analyst: '先删掉一个低杠杆阶段，再用一次最小验证推进最不确定的点；不必等方案完整。',
+    diplomat: '先确认这件事对你的意义，再排时间；避免为了照顾所有人而接下过多。',
+    sentinel: '固定时间块和清晰清单比临时冲刺更适合你；每天只设 2 个必须完成项，并留出缓冲。',
+    explorer: '用 25–40 分钟的短冲刺动手推进，给临时变化留一点空间，不必把一天排满。',
+  }[group] || ''
+  if (styleTip) tips.push(styleTip)
+  return tips.slice(0, 3)
 }
 
 function summaries(state, now = new Date()) {
@@ -510,6 +694,7 @@ export function apply(ctx, config = {}) {
   if (config.settings && typeof config.settings === 'object') {
     state.settings = { ...state.settings, ...config.settings }
   }
+  if (syncCompletion(state)) save()
 
   const findProject = (projectId) => state.projects.find((p) => p.id === projectId)
   const findStage = (taskId) => {
@@ -532,6 +717,7 @@ export function apply(ctx, config = {}) {
         }
       }
     }
+    syncCompletion(state)
     save()
   }
 
@@ -571,6 +757,11 @@ export function apply(ctx, config = {}) {
     switch (type) {
       case 'create': {
         const kind = TYPES[action.kind] ? action.kind : 'other'
+        const level = normalizeLevel(action.level, action.importance)
+        const sessionRange = SESSION_RANGES.includes(action.sessionRange) ? action.sessionRange : '2-3'
+        const sessionMaxHours = sessionRangeMax(sessionRange, action.sessionMaxHours)
+        const sessionCount = clamp(Math.round(num(action.sessionCount, 1)), 1, 60)
+        const sameDayRepeat = Boolean(action.sameDayRepeat)
         const totalHours = Math.max(0, num(action.totalHours, 0))
         const stages = makeStages(kind, action.stages, totalHours)
         const due = /^\d{4}-\d{2}-\d{2}$/.test(String(action.due || '')) ? action.due : todayKey()
@@ -583,8 +774,15 @@ export function apply(ctx, config = {}) {
           due,
           buffer: bufferDate ? 'day' : 'none',
           bufferDate,
-          importance: clamp(num(action.importance, 2), 1, 3),
+          level,
+          importance: LEVEL_SCORE[level],
+          sessionConfigured: true,
+          sessionRange,
+          sessionMaxHours,
+          sessionCount,
+          sameDayRepeat,
           createdAt: new Date().toISOString(),
+          completedAt: null,
           archived: false,
           totalHours: round1(stages.reduce((a, st) => a + st.hours, 0)),
           stages,
@@ -652,7 +850,12 @@ export function apply(ctx, config = {}) {
         return { ok: true }
       }
       case 'deleteProject': {
-        state.projects = state.projects.filter((p) => p.id !== action.projectId)
+        const p = findProject(action.projectId)
+        if (p) {
+          if (projectDone(p) && !p.completedAt) p.completedAt = latestStageDoneAt(p)
+          ensureHonor(state, p)
+        }
+        state.projects = state.projects.filter((p2) => p2.id !== action.projectId)
         touch()
         return { ok: true }
       }
@@ -664,8 +867,18 @@ export function apply(ctx, config = {}) {
         if (action.buffer != null) p.buffer = action.buffer === 'day' ? 'day' : 'none'
         if (p.buffer === 'day' && addDaysKey(p.due, -1) > todayKey()) p.bufferDate = addDaysKey(p.due, -1)
         if (p.buffer !== 'day' || !p.bufferDate || p.bufferDate <= todayKey()) { p.bufferDate = null; p.buffer = 'none' }
-        if (action.importance != null) p.importance = clamp(num(action.importance, p.importance), 1, 3)
+        if (action.level != null || action.importance != null) {
+          p.level = normalizeLevel(action.level, action.importance ?? p.importance)
+          p.importance = LEVEL_SCORE[p.level]
+        }
         if (TYPES[action.kind]) p.type = action.kind
+        if (action.sessionRange != null) {
+          p.sessionConfigured = true
+          p.sessionRange = SESSION_RANGES.includes(action.sessionRange) ? action.sessionRange : p.sessionRange
+          p.sessionMaxHours = sessionRangeMax(p.sessionRange, action.sessionMaxHours)
+        }
+        if (action.sessionCount != null) p.sessionCount = clamp(Math.round(num(action.sessionCount, p.sessionCount)), 1, 60)
+        if (action.sameDayRepeat != null) p.sameDayRepeat = Boolean(action.sameDayRepeat)
         if (action.totalHours != null && num(action.totalHours, 0) > 0) {
           scaleStages(p.stages, num(action.totalHours, p.totalHours))
         }
@@ -678,6 +891,7 @@ export function apply(ctx, config = {}) {
         next.reviewTime = timeText(next.reviewTime, state.settings.reviewTime)
         next.morningTime = timeText(next.morningTime, state.settings.morningTime)
         next.maxHighPerDay = clamp(num(next.maxHighPerDay, 2), 1, 5)
+        next.workStyle = normalizeWorkStyle(next.workStyle)
         next.weeklyHours = clamp(num(next.weeklyHours, 42), 1, 120)
         next.dayCapacity = { ...state.settings.dayCapacity, ...((action.settings || {}).dayCapacity || {}) }
         state.settings = next
@@ -734,6 +948,7 @@ export function apply(ctx, config = {}) {
           tomorrow: Array.isArray(action.tomorrow) ? action.tomorrow.map(String) : [],
           reflection: String(action.reflection || ''),
         }
+        record.advice = reviewAdvice(state, record)
         state.reviews = state.reviews.filter((r) => r.date !== key)
         state.reviews.push(record)
         state.reviews.sort((a, b) => (a.date < b.date ? -1 : 1))
@@ -768,6 +983,7 @@ export function apply(ctx, config = {}) {
 
   const snapshot = (from) => {
     const plan = buildPlan(state, from)
+    if (from === todayKey() && rememberDayPlan(state, plan, from)) save()
     const view = {
       state,
       plan,
@@ -776,6 +992,8 @@ export function apply(ctx, config = {}) {
       buffers: bufferInfo(state),
       bufferSummary: bufferText(state),
       board: board(state),
+      honors: state.honors,
+      dayPlans: state.dayPlans,
       summaries: summaries(state),
       reasons: REASONS,
       types: TYPES,
@@ -855,7 +1073,12 @@ export function apply(ctx, config = {}) {
         name: { type: 'string', description: 'create：项目名称。' },
         kind: { type: 'string', enum: ['paper', 'exam', 'report', 'admin', 'other'], description: 'create/update：任务类型，决定拆解模板。' },
         due: { type: 'string', description: 'create/update：截止日期 YYYY-MM-DD。' },
-        importance: { type: 'integer', description: 'create/update：等级 1-3，3 最高。create 前必须先问用户。' },
+        level: { type: 'string', enum: ['A', 'B', 'C', 'D'], description: 'create/update：A 重要且紧急，B 重要不紧急，C 紧急不重要，D 不重要不紧急。create 前必须先问用户。' },
+        sessionRange: { type: 'string', enum: ['1-2', '2-3', '3-4', 'custom'], description: 'create：每次任务通常连续工作多久。' },
+        sessionMaxHours: { type: 'number', description: 'create：sessionRange 为 custom 时的单次上限（小时）。' },
+        sessionCount: { type: 'integer', description: 'create：希望分几次完成。' },
+        sameDayRepeat: { type: 'boolean', description: 'create：同一天是否允许同一任务重复出现。' },
+        importance: { type: 'integer', description: '兼容旧调用的 1-3 等级；新调用优先用 level。' },
         totalHours: { type: 'number', description: 'create：目标任务总时长（小时），必填；未提供时先问用户。' },
         buffer: { type: 'string', enum: ['none', 'day'], description: 'create：是否预留 1 天缓冲（day 留 / none 不留），必填；未提供时先问用户。' },
         stages: {
@@ -908,6 +1131,7 @@ export function apply(ctx, config = {}) {
             morningTime: { type: 'string', description: '次晨提醒时间 HH:MM。' },
             weeklyHours: { type: 'number', description: '每周可用小时总数。' },
             maxHighPerDay: { type: 'integer', description: '每天高优先级任务上限。' },
+            workStyle: { type: 'string', enum: [...MBTI, 'neutral'], description: '复盘建议的 16 型人格偏好。' },
           },
         },
       },
@@ -934,7 +1158,7 @@ export function apply(ctx, config = {}) {
             settings: state.settings,
             projects: state.projects.map((p) => ({
               id: p.id, name: p.name, type: (TYPES[p.type] || TYPES.other).label, due: p.due,
-              importance: p.importance, totalHours: p.totalHours, buffer: p.buffer, bufferDate: p.bufferDate, doneStages: p.stages.filter(stageDone).length,
+              level: p.level, levelLabel: LEVEL_LABEL[p.level] || '', importance: p.importance, sessionRange: p.sessionRange, sessionMaxHours: p.sessionMaxHours, sessionCount: p.sessionCount, sameDayRepeat: p.sameDayRepeat, totalHours: p.totalHours, buffer: p.buffer, bufferDate: p.bufferDate, doneStages: p.stages.filter(stageDone).length,
               stages: p.stages.map((s) => ({
                 id: s.id, title: s.title, hours: s.hours, doneHours: s.doneHours,
                 done: stageDone(s), pinned: s.pinned,
@@ -978,7 +1202,7 @@ export function apply(ctx, config = {}) {
           break
         }
         case 'board':
-          payload = { board: board(state), summaries: summaries(state), capacitySummary: capacityText(state, buildPlan(state, todayKey())), bufferSummary: bufferText(state), buffers: bufferInfo(state) }
+          payload = { board: board(state), honors: state.honors, summaries: summaries(state), capacitySummary: capacityText(state, buildPlan(state, todayKey())), bufferSummary: bufferText(state), buffers: bufferInfo(state) }
           break
         case 'period': {
           const kind = args.period === 'month' ? 'month' : 'week'
@@ -1028,7 +1252,10 @@ export function apply(ctx, config = {}) {
         }
         case 'create': {
           const buffer = args.buffer === 'day' ? 'day' : (args.buffer === 'none' ? 'none' : '')
-          if (!(args.importance >= 1 && args.importance <= 3) || !(args.totalHours > 0) || !buffer) {
+          const level = normalizeLevel(args.level, args.importance)
+          const hasLevel = ['A', 'B', 'C', 'D'].includes(args.level) || (args.importance >= 0 && args.importance <= 3 && args.importance != null)
+          const hasSession = SESSION_RANGES.includes(args.sessionRange) && (args.sessionRange !== 'custom' || args.sessionMaxHours > 0) && args.sessionCount > 0 && typeof args.sameDayRepeat === 'boolean'
+          if (!hasLevel || !hasSession || !(args.totalHours > 0) || !buffer) {
             const due = /^\d{4}-\d{2}-\d{2}$/.test(String(args.due || '')) ? args.due : null
             const deadline = due ? deadlineInfo(state, due) : null
             const questions = []
@@ -1042,8 +1269,13 @@ export function apply(ctx, config = {}) {
               questions.push('项目的截止日期是哪天？')
               if (!(args.totalHours > 0)) questions.push('目标任务总时长（小时）是多少？')
             }
-            if (!(args.importance >= 1 && args.importance <= 3)) questions.push('等级是多少（1-3，3 最高）？')
+            if (!hasLevel) questions.push('等级是 A/B/C/D 哪一档？A 重要且紧急，B 重要不紧急，C 紧急不重要，D 不重要不紧急。')
             if (!buffer) questions.push('要预留 1 天缓冲吗？（留 / 不留）')
+            if (!hasSession) {
+              questions.push('每次任务通常能连续工作多久？1–2 / 2–3 / 3–4 小时，或自填上限。')
+              questions.push('希望分几次完成？')
+              questions.push('同一天可以重复出现同一任务吗？（可以 / 不可以）')
+            }
             return {
               summary: '制定计划前还需要确认几件事',
               data: JSON.stringify({
@@ -1054,7 +1286,7 @@ export function apply(ctx, config = {}) {
               }),
             }
           }
-          const result = run({ ...args, type: 'create' })
+          const result = run({ ...args, type: 'create', level })
           if (!result.ok) throw new Error(result.error || '创建失败')
           const plan = buildPlan(state, todayKey())
           payload = {
@@ -1094,4 +1326,4 @@ export function apply(ctx, config = {}) {
   ctx.logger?.info?.(`[smart-planner] 数据文件: ${dataFile}`)
 }
 
-export const __test__ = { buildPlan, normalize, makeStages, scaleStages, board, summaries, periodRange, capacityRows, capacityText, bufferInfo, bufferText, deadlineInfo, TEMPLATES }
+export const __test__ = { buildPlan, normalize, makeStages, scaleStages, board, summaries, periodRange, capacityRows, capacityText, bufferInfo, bufferText, deadlineInfo, syncCompletion, reviewAdvice, projectDone, TEMPLATES }

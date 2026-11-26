@@ -1,8 +1,8 @@
 {
   "name": "dsh-smart-planner",
-  "version": "1.0.0",
+  "version": "1.3.4",
   "type": "module",
-  "description": "Task planner for DeepSeek Harness: staged daily plans, buffer days, capacity board, evening review, a pinned assistant chat, and a fish task popover in every conversation header.",
+  "description": "Task planner for DeepSeek Harness: date-ordered tasks, staged daily plans, A-D levels, catch-up review, 16-type coaching, five paper themes, hand-drawn cherry honors, and a bird task popover in every conversation header.",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",

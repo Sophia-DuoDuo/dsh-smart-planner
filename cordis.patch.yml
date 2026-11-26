@@ -1,4 +1,4 @@
 - insert:
     - id: smart-planner
-      name: 'dsh-smart-planner'
+      name: '@local/smart-planner'
       config: {}
