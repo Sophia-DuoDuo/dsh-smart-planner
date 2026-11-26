@@ -3,7 +3,7 @@
  * 只做渲染与交互；排期与数据存储在 Host（./index.js）。
  */
 window.__ModuleLoader__.load({
-  id: '@local/smart-planner',
+  id: 'dsh-smart-planner',
   factory(require) {
     const React = require('react')
     const { useState, useEffect, useRef, useMemo } = React
