@@ -10,7 +10,7 @@ import os from 'node:os'
 import path from 'node:path'
 
 export const name = 'smart-planner'
-export const inject = ['connection', 'webServer', 'tools']
+export const inject = ['connection', 'webServer', 'tools', 'systemPrompt']
 
 const ROUTE = '/api/smart-planner'
 
@@ -31,8 +31,85 @@ const TYPES = {
   other: { label: '其他', weight: 2 },
 }
 
-const MBTI = ['intj', 'intp', 'entj', 'entp', 'infj', 'infp', 'enfj', 'enfp', 'istj', 'isfj', 'estj', 'esfj', 'istp', 'isfp', 'estp', 'esfp']
-const normalizeWorkStyle = (value) => MBTI.includes(String(value || '').toLowerCase()) ? String(value).toLowerCase() : 'neutral'
+const PROFILE_SLOTS = ['IE', 'NS', 'TF', 'JP']
+const PROFILE_DEFAULTS = { robotType: 'INTJ', clientType: 'INFP', robotName: '机器人', clientName: '老大' }
+const nameText = (value, fallback) => {
+  const text = String(value ?? '').trim().slice(0, 24)
+  return text || fallback
+}
+const FUNCTION_INFO = {
+  Se: { cn: '外倾感觉', desc: '活在当下，五感敏锐，行动快' },
+  Si: { cn: '内倾感觉', desc: '靠过往经验，重细节与稳定' },
+  Ne: { cn: '外倾直觉', desc: '发散联想，点子多，爱探索可能' },
+  Ni: { cn: '内倾直觉', desc: '收敛聚焦，抓本质、预判趋势' },
+  Te: { cn: '外倾思维', desc: '讲效率结果，善规划执行' },
+  Ti: { cn: '内倾思维', desc: '讲逻辑自洽，爱拆解原理' },
+  Fe: { cn: '外倾情感', desc: '顾他人感受，维护群体和谐' },
+  Fi: { cn: '内倾情感', desc: '守内心价值，情感深而不外露' },
+}
+const PERSONA_STACKS = {
+  INTJ: ['Ni', 'Te', 'Fi', 'Se'], INTP: ['Ti', 'Ne', 'Si', 'Fe'],
+  ENTJ: ['Te', 'Ni', 'Se', 'Fi'], ENTP: ['Ne', 'Ti', 'Fe', 'Si'],
+  INFJ: ['Ni', 'Fe', 'Ti', 'Se'], INFP: ['Fi', 'Ne', 'Si', 'Te'],
+  ENFJ: ['Fe', 'Ni', 'Se', 'Ti'], ENFP: ['Ne', 'Fi', 'Te', 'Si'],
+  ISTJ: ['Si', 'Te', 'Fi', 'Ne'], ISFJ: ['Si', 'Fe', 'Ti', 'Ne'],
+  ESTJ: ['Te', 'Si', 'Ne', 'Fi'], ESFJ: ['Fe', 'Si', 'Ne', 'Ti'],
+  ISTP: ['Ti', 'Se', 'Ni', 'Fe'], ISFP: ['Fi', 'Se', 'Ni', 'Te'],
+  ESTP: ['Se', 'Ti', 'Fe', 'Ni'], ESFP: ['Se', 'Fi', 'Te', 'Ni'],
+}
+const EXPR_HINT = {
+  Ni: '先收敛判断，再说明依据，少铺陈',
+  Ne: '先给几种可能，再收束到一条可执行路径',
+  Si: '先讲已知事实、经验和具体细节',
+  Se: '先讲现场和此刻能做的动作，语言具体',
+  Ti: '先讲前提和逻辑，再给结论，允许拆解',
+  Te: '先给结论、标准和下一步，讲效率',
+  Fi: '先接住价值感和边界，语气真诚，不空泛',
+  Fe: '先接住对方感受和关系，再给建议',
+}
+const WORK_HINT = {
+  Ni: '先定方向和长期判断，再动手',
+  Ne: '先展开选项和可能性，再做取舍',
+  Si: '先用经验、清单和检查项稳住细节',
+  Se: '先做眼前最小的一步，用行动校准',
+  Ti: '先拆清原理和边界，再定方案',
+  Te: '先排优先级、截止时间和交付标准',
+  Fi: '先确认这件事对当事人的价值，再排',
+  Fe: '先照顾关系和他人节奏，再推进',
+}
+const ORIENT_HINT = {
+  E: '节奏外放，边说边理，回应更即时',
+  I: '先在内部整理，再给完整结论，不急着填满空白',
+  N: '先给整体和可能，再落到细节',
+  S: '先给事实、步骤和例子，少讲抽象概念',
+  T: '语气克制，结论先行，讲清依据',
+  F: '语气温和，先接住感受，再谈办法',
+  J: '结构清楚，给出确定的顺序和节点',
+  P: '保留选择和缓冲，不把路说死',
+}
+function personaPrompt(settings = {}) {
+  const robot = normalizeProfile(settings.robotType, PROFILE_DEFAULTS.robotType)
+  const client = normalizeProfile(settings.clientType, PROFILE_DEFAULTS.clientType)
+  const rs = PERSONA_STACKS[robot] || PERSONA_STACKS.INTJ
+  const cs = PERSONA_STACKS[client] || PERSONA_STACKS.INFP
+  const f = (k) => `${k}（${FUNCTION_INFO[k].cn}：${FUNCTION_INFO[k].desc}）`
+  const robotOrient = ORIENT_HINT[robot[0]] + '；' + ORIENT_HINT[robot[1]] + '。'
+  const clientHints = [client[0], client[1], client[2], client[3]].map((k) => ORIENT_HINT[k]).join('；')
+  const userName = nameText(settings.clientName, PROFILE_DEFAULTS.clientName)
+  return `【当前人格表达模式】
+当前用户显示名：${userName}。称呼用户时一律使用这个名字，优先于任何历史记忆或旧称呼。
+这是机器人本次对话的表达与工作方式，不要向用户解释人格测试，也不要刻意自称某种类型。
+机器人模式：${robot}；功能顺序 ${rs.join(' → ')}。
+表达：以 ${f(rs[0])} 为第一反应，用 ${f(rs[1])} 组织语言。${EXPR_HINT[rs[0]]}；${EXPR_HINT[rs[1]]}。${robotOrient}
+工作：优先调用 ${rs[1]} 与 ${rs[2]}：${WORK_HINT[rs[1]]}；${WORK_HINT[rs[2]]}。${rs[3]} 是劣势功能（${FUNCTION_INFO[rs[3]].desc}），只在需要落地时短暂使用，不要让它主导判断。
+客户画像：${client}；功能顺序 ${cs.join(' → ')}。
+与客户协作时：${clientHints}。排任务、拆阶段、定时长时按这个节奏调整；不要用固定模板压过客户的性情。`
+}
+function normalizeProfile(value, fallback) {
+  const raw = String(value || '').toUpperCase()
+  const base = String(fallback || '').toUpperCase()
+  return PROFILE_SLOTS.map((slot, index) => slot.includes(raw[index]) ? raw[index] : (slot.includes(base[index]) ? base[index] : slot[0])).join('')
+}
 const SESSION_RANGES = ['1-2', '2-3', '3-4', 'custom']
 const sessionRangeMax = (range, custom) => {
   if (range === '1-2') return 2
@@ -40,19 +117,28 @@ const sessionRangeMax = (range, custom) => {
   if (range === '3-4') return 4
   return clamp(num(custom, 3), 0.25, 12)
 }
-const LEVEL_SCORE = { A: 3, B: 2, C: 1, D: 0 }
-const LEVEL_LABEL = { A: '重要且紧急', B: '重要不紧急', C: '紧急不重要', D: '不重要不紧急' }
+const LEVEL_SCORE = { A: 3, B: 2, C: 1 }
+const LEVEL_LABEL = { A: '重要且紧急', B: '重要但不紧急', C: '不重要但紧急' }
 const normalizeLevel = (value, importance) => {
-  if (['A', 'B', 'C', 'D'].includes(value)) return value
+  if (value === 'D') return 'C'
+  if (['A', 'B', 'C'].includes(value)) return value
   const n = Number(importance)
   if (n >= 3) return 'A'
   if (n >= 2) return 'B'
-  if (n >= 1) return 'C'
-  if (n === 0) return 'D'
-  return 'B'
+  return 'C'
 }
 const REASONS = ['估时不准', '临时有事', '拖延', '卡住', '其他']
 const WEEK_LABEL = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+const TIMETABLE_BANDS = ['morning', 'rest1', 'noon', 'rest2', 'evening', 'rest3']
+
+const DEFAULT_WEEK_TIMES = {
+  morning: { start: '08:20', end: '12:00' },
+  rest1: { start: '12:00', end: '14:00' },
+  noon: { start: '14:00', end: '17:30' },
+  rest2: { start: '17:30', end: '18:30' },
+  evening: { start: '18:30', end: '22:00' },
+  rest3: { start: '22:00', end: '23:30' },
+}
 
 const DEFAULTS = {
   reviewTime: '21:30',
@@ -62,7 +148,11 @@ const DEFAULTS = {
   highScore: 65,
   horizonDays: 120,
   dayCapacity: { 0: 8, 1: 5, 2: 2, 3: 8, 4: 6, 5: 5, 6: 8 },
-  workStyle: 'neutral',
+  robotType: 'INTJ',
+  clientType: 'INFP',
+  robotName: '机器人',
+  clientName: '老大',
+  weekTimes: DEFAULT_WEEK_TIMES,
 }
 
 const pad = (n) => String(n).padStart(2, '0')
@@ -86,17 +176,69 @@ const latestStageDoneAt = (p) => {
   return done.length ? done[done.length - 1] : new Date().toISOString()
 }
 const timeText = (v, fallback) => /^\d{2}:\d{2}$/.test(String(v || '')) ? String(v) : fallback
+const clockText = (v, fallback) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || '')) ? String(v) : fallback
+const normalizeWeekTimes = (raw) => {
+  const out = {}
+  for (const band of TIMETABLE_BANDS) {
+    const fallback = DEFAULT_WEEK_TIMES[band]
+    const start = clockText(raw?.[band]?.start, fallback.start)
+    const end = clockText(raw?.[band]?.end, fallback.end)
+    out[band] = { start, end: end > start ? end : fallback.end }
+  }
+  return out
+}
+const mondayOfKey = (key) => {
+  const date = parseKey(/^\d{4}-\d{2}-\d{2}$/.test(String(key || '')) ? key : todayKey())
+  const offset = (date.getDay() + 6) % 7
+  return addDaysKey(fmt(date), -offset)
+}
+const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0]
+const cleanTimetableEntry = (raw) => {
+  const source = raw && typeof raw === 'object' ? raw : {}
+  const title = String(source.title || '').trim().slice(0, 80)
+  if (!title) return null
+  const from = /^\d{4}-\d{2}-\d{2}$/.test(String(source.from || '')) ? source.from : ''
+  const to = /^\d{4}-\d{2}-\d{2}$/.test(String(source.to || '')) ? source.to : ''
+  const repeat = source.repeat !== false
+  const rawDays = Array.isArray(source.days) ? source.days : [source.day]
+  const daySet = new Set(rawDays.map((d) => clamp(Math.round(num(d, 0)), 0, 6)))
+  const days = WEEK_ORDER.filter((d) => daySet.has(d))
+  if (!days.length) days.push(1)
+  const rawBands = Array.isArray(source.bands) ? source.bands : [source.band]
+  const bandSet = new Set(rawBands)
+  const bands = TIMETABLE_BANDS.filter((b) => bandSet.has(b))
+  if (!bands.length) bands.push('morning')
+  return {
+    id: source.id || uid('tt'),
+    title,
+    day: days[0],
+    days,
+    band: bands[0],
+    bands,
+    repeat,
+    week: repeat ? '' : mondayOfKey(source.week || from || todayKey()),
+    from: repeat ? from : '',
+    to: repeat && to && (!from || to >= from) ? to : '',
+    note: String(source.note || '').trim().slice(0, 200),
+    createdAt: source.createdAt || new Date().toISOString(),
+  }
+}
+const normalizeTimetable = (raw) => {
+  const list = Array.isArray(raw?.entries) ? raw.entries : []
+  return { entries: list.map(cleanTimetableEntry).filter(Boolean) }
+}
 
 function emptyState() {
   return {
     version: 1,
-    settings: { ...DEFAULTS, dayCapacity: { ...DEFAULTS.dayCapacity } },
+    settings: { ...DEFAULTS, dayCapacity: { ...DEFAULTS.dayCapacity }, weekTimes: normalizeWeekTimes() },
     projects: [],
     reviews: [],
     periods: [],
     honors: [],
     dayPlans: {},
     acks: {},
+    timetable: { entries: [] },
   }
 }
 
@@ -109,8 +251,13 @@ function normalize(raw) {
     reviewTime: timeText(raw.settings?.reviewTime, base.settings.reviewTime),
     morningTime: timeText(raw.settings?.morningTime, base.settings.morningTime),
     dayCapacity: { ...base.settings.dayCapacity, ...(raw.settings?.dayCapacity || {}) },
+    weekTimes: normalizeWeekTimes(raw.settings?.weekTimes),
   }
-  settings.workStyle = normalizeWorkStyle(settings.workStyle)
+  delete settings.workStyle
+  settings.robotType = normalizeProfile(settings.robotType, PROFILE_DEFAULTS.robotType)
+  settings.clientType = normalizeProfile(settings.clientType, PROFILE_DEFAULTS.clientType)
+  settings.robotName = nameText(settings.robotName, PROFILE_DEFAULTS.robotName)
+  settings.clientName = nameText(settings.clientName, PROFILE_DEFAULTS.clientName)
   const state = {
     version: 1,
     settings,
@@ -120,6 +267,7 @@ function normalize(raw) {
     honors: Array.isArray(raw.honors) ? raw.honors : [],
     dayPlans: raw.dayPlans && typeof raw.dayPlans === 'object' ? raw.dayPlans : {},
     acks: raw.acks && typeof raw.acks === 'object' ? raw.acks : {},
+    timetable: normalizeTimetable(raw.timetable),
   }
   state.projects = state.projects.map((p) => {
     const stages = (Array.isArray(p.stages) ? p.stages : []).map((s) => {
@@ -142,8 +290,9 @@ function normalize(raw) {
     })
     const sum = round1(stages.reduce((a, s) => a + s.hours, 0))
     const due = /^\d{4}-\d{2}-\d{2}$/.test(String(p.due || '')) ? p.due : todayKey()
-    const wantedBuffer = /^\d{4}-\d{2}-\d{2}$/.test(String(p.bufferDate || '')) ? p.bufferDate : addDaysKey(due, -1)
-    const bufferDate = p.buffer === 'day' && wantedBuffer > todayKey() ? wantedBuffer : null
+    const bufferDays = clamp(Math.round(num(p.bufferDays, p.buffer === 'day' ? 1 : 0)), 0, 14)
+    const wantedBuffer = /^\d{4}-\d{2}-\d{2}$/.test(String(p.bufferDate || '')) ? p.bufferDate : addDaysKey(due, -bufferDays)
+    const bufferDate = bufferDays > 0 && wantedBuffer > todayKey() ? wantedBuffer : null
     const buffer = bufferDate ? 'day' : 'none'
     const level = normalizeLevel(p.level, p.importance)
     const sessionConfigured = p.sessionRange != null || p.sessionCount != null || p.sessionMaxHours != null
@@ -157,6 +306,7 @@ function normalize(raw) {
       type: TYPES[p.type] ? p.type : 'other',
       due,
       buffer,
+      bufferDays,
       bufferDate,
       level,
       importance: LEVEL_SCORE[level],
@@ -340,6 +490,7 @@ function buildPlan(state, fromKey) {
     day.bufferFor.push(p.name)
   }
 
+  const clientProfile = normalizeProfile(state.settings.clientType, PROFILE_DEFAULTS.clientType)
   const items = []
   for (const p of state.projects) {
     if (p.archived) continue
@@ -355,7 +506,9 @@ function buildPlan(state, fromKey) {
       const remaining = round1(stage.hours - stage.doneHours)
       const ratio = (cum + remaining / 2) / totalRemaining
       cum += remaining
-      const targetIdx = clamp(Math.round(ratio * span), 0, horizon - 1)
+      let targetIdx = clamp(Math.round(ratio * span), 0, horizon - 1)
+      if (clientProfile[3] === 'J') targetIdx = Math.max(0, targetIdx - 1)
+      else if (clientProfile[3] === 'P') targetIdx = Math.min(clamp(dueOffset, 0, horizon - 1), targetIdx + 1)
       const urgency = clamp(100 - Math.max(0, dueOffset) * 7, 0, 100)
       const score = Math.round(urgency * 0.55 + p.importance * 10 + (TYPES[p.type] || TYPES.other).weight * 1.2)
       items.push({
@@ -545,7 +698,8 @@ function reviewAdvice(state, record) {
     reasonCount[key] = (reasonCount[key] || 0) + 1
   }
   const topReason = Object.entries(reasonCount).sort((a, b) => b[1] - a[1])[0]?.[0] || ''
-  const style = state.settings.workStyle || 'neutral'
+  const style = normalizeProfile(state.settings.clientType, PROFILE_DEFAULTS.clientType)
+  const robot = normalizeProfile(state.settings.robotType, PROFILE_DEFAULTS.robotType)
   const tips = []
   if (planned > 0) {
     if (rate >= 0.85) {
@@ -572,7 +726,8 @@ function reviewAdvice(state, record) {
     explorer: '用 25–40 分钟的短冲刺动手推进，给临时变化留一点空间，不必把一天排满。',
   }[group] || ''
   if (styleTip) tips.push(styleTip)
-  return tips.slice(0, 3)
+  const robotLine = `燧燧会${robot[0] === 'E' ? '先和你对齐状态' : '直接给结论'}，${robot[1] === 'N' ? '把这一步放进长期方向' : '只落到今天能做的动作'}；${robot[2] === 'F' ? '不让你自我责备' : '只保留可执行的一条'}，${robot[3] === 'J' ? '按清单收口' : '留一点弹性'}。`
+  return [robotLine, ...tips].slice(0, 4)
 }
 
 function summaries(state, now = new Date()) {
@@ -765,14 +920,15 @@ export function apply(ctx, config = {}) {
         const totalHours = Math.max(0, num(action.totalHours, 0))
         const stages = makeStages(kind, action.stages, totalHours)
         const due = /^\d{4}-\d{2}-\d{2}$/.test(String(action.due || '')) ? action.due : todayKey()
-        const buffer = action.buffer === 'day' ? 'day' : 'none'
-        const bufferDate = buffer === 'day' && addDaysKey(due, -1) > todayKey() ? addDaysKey(due, -1) : null
+        const bufferDays = clamp(Math.round(num(action.bufferDays, action.buffer === 'day' ? 1 : 0)), 0, 14)
+        const bufferDate = bufferDays > 0 && addDaysKey(due, -bufferDays) > todayKey() ? addDaysKey(due, -bufferDays) : null
         const project = {
           id: uid('p'),
           name: String(action.name || '未命名项目').trim() || '未命名项目',
           type: kind,
           due,
           buffer: bufferDate ? 'day' : 'none',
+          bufferDays,
           bufferDate,
           level,
           importance: LEVEL_SCORE[level],
@@ -864,9 +1020,13 @@ export function apply(ctx, config = {}) {
         if (!p) return { ok: false, error: '项目不存在' }
         if (typeof action.name === 'string' && action.name.trim()) p.name = action.name.trim()
         if (/^\d{4}-\d{2}-\d{2}$/.test(String(action.due || ''))) p.due = action.due
-        if (action.buffer != null) p.buffer = action.buffer === 'day' ? 'day' : 'none'
-        if (p.buffer === 'day' && addDaysKey(p.due, -1) > todayKey()) p.bufferDate = addDaysKey(p.due, -1)
-        if (p.buffer !== 'day' || !p.bufferDate || p.bufferDate <= todayKey()) { p.bufferDate = null; p.buffer = 'none' }
+        if (action.bufferDays != null || action.buffer != null) {
+          p.bufferDays = clamp(Math.round(num(action.bufferDays, action.buffer === 'day' ? 1 : 0)), 0, 14)
+        }
+        p.bufferDays = clamp(Math.round(num(p.bufferDays, p.buffer === 'day' ? 1 : 0)), 0, 14)
+        p.buffer = p.bufferDays > 0 ? 'day' : 'none'
+        p.bufferDate = p.bufferDays > 0 ? addDaysKey(p.due, -p.bufferDays) : null
+        if (!p.bufferDate || p.bufferDate <= todayKey()) { p.bufferDate = null; p.buffer = 'none' }
         if (action.level != null || action.importance != null) {
           p.level = normalizeLevel(action.level, action.importance ?? p.importance)
           p.importance = LEVEL_SCORE[p.level]
@@ -891,12 +1051,38 @@ export function apply(ctx, config = {}) {
         next.reviewTime = timeText(next.reviewTime, state.settings.reviewTime)
         next.morningTime = timeText(next.morningTime, state.settings.morningTime)
         next.maxHighPerDay = clamp(num(next.maxHighPerDay, 2), 1, 5)
-        next.workStyle = normalizeWorkStyle(next.workStyle)
+        next.robotType = normalizeProfile(next.robotType, PROFILE_DEFAULTS.robotType)
+        next.clientType = normalizeProfile(next.clientType, PROFILE_DEFAULTS.clientType)
+        next.robotName = nameText(next.robotName, PROFILE_DEFAULTS.robotName)
+        next.clientName = nameText(next.clientName, PROFILE_DEFAULTS.clientName)
         next.weeklyHours = clamp(num(next.weeklyHours, 42), 1, 120)
         next.dayCapacity = { ...state.settings.dayCapacity, ...((action.settings || {}).dayCapacity || {}) }
+        next.weekTimes = normalizeWeekTimes(next.weekTimes)
         state.settings = next
         touch()
         return { ok: true, settings: state.settings }
+      }
+      case 'timetableAdd': {
+        const entry = cleanTimetableEntry(action.entry)
+        if (!entry) return { ok: false, error: '请填写安排标题' }
+        state.timetable.entries.push(entry)
+        touch()
+        return { ok: true, entry }
+      }
+      case 'timetableUpdate': {
+        const index = state.timetable.entries.findIndex((entry) => entry.id === action.entry?.id)
+        if (index < 0) return { ok: false, error: '安排不存在' }
+        const entry = cleanTimetableEntry({ ...state.timetable.entries[index], ...(action.entry || {}) })
+        if (!entry) return { ok: false, error: '请填写安排标题' }
+        state.timetable.entries[index] = entry
+        touch()
+        return { ok: true, entry }
+      }
+      case 'timetableRemove': {
+        const id = String(action.entryId || action.id || '')
+        state.timetable.entries = state.timetable.entries.filter((entry) => entry.id !== id)
+        touch()
+        return { ok: true }
       }
       case 'ack': {
         const key = action.date || todayKey()
@@ -1058,7 +1244,7 @@ export function apply(ctx, config = {}) {
     description:
       '管理「智能任务规划助手」里的项目、阶段任务与每日排期。用户给出项目名称 + 截止日期 + 任务类型时，用 create 自动拆阶段并排期。'
       + '类型：paper 论文类（政策文本收集→文献阅读→编码维度→框架→初稿→修改）、exam 英语备考（词汇→专项→真题模考→错题复盘）、report 汇报类（材料→提纲→初稿/PPT→演练）、admin 事务类（按截止倒排）、other 其他（自定义）。'
-      + '动作：create 新建项目（先告知截止前剩余可用时间，再确认三件事：等级 1-3、目标任务总时长小时、是否留 1 天缓冲；缺少时返回 needsInput，请先问用户再重试）；add 给项目加阶段；update 改标题/时长/固定日期/取消固定；complete 勾选或取消完成；remove 删除任务或项目；list 查看项目与阶段 id；plan 看某天起若干天的排期；capacity 看逐日容量（日期/星期/已排/上限/剩余/内容）；board 看项目完成率；review 提交晚间复盘（逐项完成情况 + 未完成原因 + 挪到缓冲日/剩余空档 + 次日任务）；period 保存周/月回顾；settings 修改复盘时间、提醒时间、每周可用小时等。'
+      + '动作：create 新建项目（先告知截止前剩余可用时间，再确认四件事：等级 A/B/C、目标任务总时长小时、缓冲天数（0–14，0 不留）、分几次完成；缺少时返回 needsInput，请先问用户再重试）；add 给项目加阶段；update 改标题/时长/固定日期/取消固定；complete 勾选或取消完成；remove 删除任务或项目；list 查看项目与阶段 id；plan 看某天起若干天的排期；capacity 看逐日容量（日期/星期/已排/上限/剩余/内容）；board 看项目完成率；review 提交晚间复盘（逐项完成情况 + 未完成原因 + 挪到缓冲日/剩余空档 + 次日任务）；period 保存周/月回顾；settings 修改复盘时间、提醒时间、每周可用小时等。'
       + '每天高优先级任务上限 2 个；人工固定日期优先于容量上限。create / plan / capacity / board 会返回 capacitySummary 和 bufferSummary，告知今天、本周、未来几天的已排、剩余容量与缓冲日。',
     parameters: {
       type: 'object',
@@ -1073,14 +1259,15 @@ export function apply(ctx, config = {}) {
         name: { type: 'string', description: 'create：项目名称。' },
         kind: { type: 'string', enum: ['paper', 'exam', 'report', 'admin', 'other'], description: 'create/update：任务类型，决定拆解模板。' },
         due: { type: 'string', description: 'create/update：截止日期 YYYY-MM-DD。' },
-        level: { type: 'string', enum: ['A', 'B', 'C', 'D'], description: 'create/update：A 重要且紧急，B 重要不紧急，C 紧急不重要，D 不重要不紧急。create 前必须先问用户。' },
+        level: { type: 'string', enum: ['A', 'B', 'C'], description: 'create/update：A 重要且紧急，B 重要但不紧急，C 不重要但紧急。create 前必须先问用户。' },
         sessionRange: { type: 'string', enum: ['1-2', '2-3', '3-4', 'custom'], description: 'create：每次任务通常连续工作多久。' },
         sessionMaxHours: { type: 'number', description: 'create：sessionRange 为 custom 时的单次上限（小时）。' },
         sessionCount: { type: 'integer', description: 'create：希望分几次完成。' },
         sameDayRepeat: { type: 'boolean', description: 'create：同一天是否允许同一任务重复出现。' },
         importance: { type: 'integer', description: '兼容旧调用的 1-3 等级；新调用优先用 level。' },
         totalHours: { type: 'number', description: 'create：目标任务总时长（小时），必填；未提供时先问用户。' },
-        buffer: { type: 'string', enum: ['none', 'day'], description: 'create：是否预留 1 天缓冲（day 留 / none 不留），必填；未提供时先问用户。' },
+        bufferDays: { type: 'number', description: 'create：预留缓冲天数 0–14；0 表示不留，默认 0。' },
+        buffer: { type: 'string', enum: ['none', 'day'], description: '兼容旧调用的缓冲字段；优先使用 bufferDays。' },
         stages: {
           type: 'array',
           description: 'create：自定义阶段；省略则按类型模板拆解。',
@@ -1131,7 +1318,10 @@ export function apply(ctx, config = {}) {
             morningTime: { type: 'string', description: '次晨提醒时间 HH:MM。' },
             weeklyHours: { type: 'number', description: '每周可用小时总数。' },
             maxHighPerDay: { type: 'integer', description: '每天高优先级任务上限。' },
-            workStyle: { type: 'string', enum: [...MBTI, 'neutral'], description: '复盘建议的 16 型人格偏好。' },
+            robotType: { type: 'string', description: '机器人模式，四字母如 INTJ。' },
+            robotName: { type: 'string', description: '机器人显示名称，默认「机器人」。' },
+            clientType: { type: 'string', description: '客户画像，四字母如 INFP。' },
+            clientName: { type: 'string', description: '客户显示名称，默认「老大」。' },
           },
         },
       },
@@ -1158,7 +1348,7 @@ export function apply(ctx, config = {}) {
             settings: state.settings,
             projects: state.projects.map((p) => ({
               id: p.id, name: p.name, type: (TYPES[p.type] || TYPES.other).label, due: p.due,
-              level: p.level, levelLabel: LEVEL_LABEL[p.level] || '', importance: p.importance, sessionRange: p.sessionRange, sessionMaxHours: p.sessionMaxHours, sessionCount: p.sessionCount, sameDayRepeat: p.sameDayRepeat, totalHours: p.totalHours, buffer: p.buffer, bufferDate: p.bufferDate, doneStages: p.stages.filter(stageDone).length,
+              level: p.level, levelLabel: LEVEL_LABEL[p.level] || '', importance: p.importance, sessionRange: p.sessionRange, sessionMaxHours: p.sessionMaxHours, sessionCount: p.sessionCount, sameDayRepeat: p.sameDayRepeat, totalHours: p.totalHours, buffer: p.buffer, bufferDays: p.bufferDays, bufferDate: p.bufferDate, doneStages: p.stages.filter(stageDone).length,
               stages: p.stages.map((s) => ({
                 id: s.id, title: s.title, hours: s.hours, doneHours: s.doneHours,
                 done: stageDone(s), pinned: s.pinned,
@@ -1251,11 +1441,11 @@ export function apply(ctx, config = {}) {
           break
         }
         case 'create': {
-          const buffer = args.buffer === 'day' ? 'day' : (args.buffer === 'none' ? 'none' : '')
+          const bufferDays = clamp(Math.round(num(args.bufferDays, args.buffer === 'day' ? 1 : 0)), 0, 14)
           const level = normalizeLevel(args.level, args.importance)
-          const hasLevel = ['A', 'B', 'C', 'D'].includes(args.level) || (args.importance >= 0 && args.importance <= 3 && args.importance != null)
+          const hasLevel = ['A', 'B', 'C'].includes(args.level) || (args.importance >= 0 && args.importance <= 3 && args.importance != null)
           const hasSession = SESSION_RANGES.includes(args.sessionRange) && (args.sessionRange !== 'custom' || args.sessionMaxHours > 0) && args.sessionCount > 0 && typeof args.sameDayRepeat === 'boolean'
-          if (!hasLevel || !hasSession || !(args.totalHours > 0) || !buffer) {
+          if (!hasLevel || !hasSession || !(args.totalHours > 0)) {
             const due = /^\d{4}-\d{2}-\d{2}$/.test(String(args.due || '')) ? args.due : null
             const deadline = due ? deadlineInfo(state, due) : null
             const questions = []
@@ -1269,8 +1459,7 @@ export function apply(ctx, config = {}) {
               questions.push('项目的截止日期是哪天？')
               if (!(args.totalHours > 0)) questions.push('目标任务总时长（小时）是多少？')
             }
-            if (!hasLevel) questions.push('等级是 A/B/C/D 哪一档？A 重要且紧急，B 重要不紧急，C 紧急不重要，D 不重要不紧急。')
-            if (!buffer) questions.push('要预留 1 天缓冲吗？（留 / 不留）')
+            if (!hasLevel) questions.push('等级是 A/B/C/D 哪一档？A 重要且紧急，B 重要但不紧急，C 不重要但紧急，D 不重要不紧急。')
             if (!hasSession) {
               questions.push('每次任务通常能连续工作多久？1–2 / 2–3 / 3–4 小时，或自填上限。')
               questions.push('希望分几次完成？')
@@ -1282,7 +1471,7 @@ export function apply(ctx, config = {}) {
                 needsInput: true,
                 deadline,
                 questions,
-                hint: '收到答案后，带 importance、totalHours、buffer 重新调用 create。',
+                hint: '收到答案后，带 importance、totalHours、bufferDays 重新调用 create。',
               }),
             }
           }
@@ -1315,6 +1504,27 @@ export function apply(ctx, config = {}) {
     },
   }), 'smart-planner: tool')
 
+  // 人格模式决定表达与工作方式，切换类型后所有对话立即生效。
+  if (ctx.systemPrompt && typeof ctx.systemPrompt.section === 'function') {
+    ctx.effect(() => ctx.systemPrompt.section({
+      name: 'smart-planner:persona',
+      order: 9400,
+      text: () => personaPrompt(state.settings),
+    }), 'smart-planner: persona')
+  }
+
+  // 让所有对话都使用用户设定的称呼。
+  if (ctx.systemPrompt && typeof ctx.systemPrompt.section === 'function') {
+    ctx.effect(() => ctx.systemPrompt.section({
+      name: 'smart-planner:address',
+      order: 9500,
+      text: () => {
+        const name = nameText(state.settings.clientName, PROFILE_DEFAULTS.clientName)
+        return `当前用户在设置中的显示名是「${name}」。在对话中自然地称呼用户为「${name}」；这是当前设置，优先于任何历史记忆或旧称呼。不要解释这条规则，也不要每句话都重复称呼。`
+      },
+    }), 'smart-planner: address')
+  }
+
   // 首次启动即建立数据文件，便于用户直接查看与备份。
   ctx.effect(() => {
     try {
@@ -1326,4 +1536,4 @@ export function apply(ctx, config = {}) {
   ctx.logger?.info?.(`[smart-planner] 数据文件: ${dataFile}`)
 }
 
-export const __test__ = { buildPlan, normalize, makeStages, scaleStages, board, summaries, periodRange, capacityRows, capacityText, bufferInfo, bufferText, deadlineInfo, syncCompletion, reviewAdvice, projectDone, TEMPLATES }
+export const __test__ = { buildPlan, normalize, makeStages, scaleStages, board, summaries, periodRange, capacityRows, capacityText, bufferInfo, bufferText, deadlineInfo, syncCompletion, reviewAdvice, projectDone, personaPrompt, PERSONA_STACKS, FUNCTION_INFO, TEMPLATES }

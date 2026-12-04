@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "智能任务规划助手",
-    "description": "面向 DeepSeek Harness 的任务规划助手：项目拆阶段、缓冲日、容量看板、登录补复盘、A–D 任务等级、16 型复盘模式、双樱功勋与固定飞鸟会话。",
+    "description": "面向 DeepSeek Harness 的任务规划助手：项目拆阶段、一周课程表、缓冲日、容量看板、补复盘、A/B/C 任务等级、燧燧与小王子双角色画像、活力主题与整皮肤、五种纸色、手绘樱桃功勋与固定飞鸟会话。",
     "detail": "docs/DETAIL.md"
   }
 }

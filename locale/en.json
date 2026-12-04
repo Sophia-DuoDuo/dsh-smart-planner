@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Smart task planner",
-    "description": "Task planner for DeepSeek Harness: staged projects, buffers, capacity, catch-up review, A–D levels, 16-type review modes, hand-drawn cherry honors, and a pinned bird chat.",
+    "description": "Task planner for DeepSeek Harness: staged projects, weekly timetable, buffers, capacity, catch-up review, A/B/C levels, dual-persona coaching for robot and client, Vitality theme with full-skin scope, five paper grounds, hand-drawn cherry honors, and a pinned bird chat.",
     "detail": "docs/DETAIL.md"
   }
 }
