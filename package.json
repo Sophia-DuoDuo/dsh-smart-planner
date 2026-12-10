@@ -1,8 +1,8 @@
 {
   "name": "dsh-smart-planner",
-  "version": "1.3.58",
+  "version": "1.3.99",
   "type": "module",
-  "description": "A quiet DSH task planner: weekly timetable, staged projects, A/B/C levels, dual-persona coaching, catch-up review, five paper themes, cherry honors and a bird popover.",
+  "description": "A quiet DSH task planner: manual weekly timetable, staged projects, A/B/C levels, dual-persona coaching, catch-up review, green paper skins, cherry honors and a bird popover.",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",

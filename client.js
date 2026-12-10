@@ -88,11 +88,12 @@ window.__ModuleLoader__.load({
       bufferDays: '缓冲天数',
       daysUnit: '天',
       paperTheme: '纸色主题',
-      paperThemeHint: '只改变页面底色，不新增强调色。',
+      paperThemeHint: '选择纸底与对应的文字、强调色。',
       paperWarm: '暖纸',
       paperWuxin: '无心绿',
       paperYubai: '余白',
       paperQuemei: '雀梅',
+      paperHuanwu: '环雾',
       paperNone: '无',
       skinScope: '颜色范围',
       skinPlugin: '仅插件界面',
@@ -443,11 +444,12 @@ window.__ModuleLoader__.load({
       bufferDays: 'Buffer days',
       daysUnit: 'days',
       paperTheme: 'Paper theme',
-      paperThemeHint: 'Changes only the page ground, never the accent palette.',
+      paperThemeHint: 'Sets the page ground, ink, and accent together.',
       paperWarm: 'Warm paper',
       paperWuxin: 'Wuxin green',
       paperYubai: 'Yubai',
       paperQuemei: 'Quemei',
+      paperHuanwu: 'Ring mist',
       paperNone: 'None',
       skinScope: 'Color scope',
       skinPlugin: 'Plugin only',
@@ -999,7 +1001,44 @@ window.__ModuleLoader__.load({
 .sp-root[data-paper='yubai']{--sp-page:#C9CFC1;--sp-card:#F4F0E8;--sp-text:var(--sp-ink);--sp-muted:rgba(var(--sp-ink-rgb),.66);--sp-line:rgba(var(--sp-ink-rgb),.2)}
 .sp-root[data-paper='quemei']{--sp-page:#788A6F;--sp-card:#F4F0E8;--sp-text:#F4F0E8;--sp-muted:rgba(244,240,232,.72);--sp-line:rgba(244,240,232,.26)}
 
+.sp-root[data-paper='huanwu']{--sp-page:#F2F7D8;--sp-card:#FCFDF3;--sp-ink:#2A3324;--sp-ink-rgb:42,51,36;--sp-text:#2A3324;--sp-muted:#667351;--sp-line:#DCE6BE;--sp-accent:#8A5E56;--sp-accent-rgb:138,94,86;--sp-olive:#8C9F45;--sp-olive-rgb:140,159,69}
 .sp-root[data-paper='none']{--sp-page:transparent;--sp-card:#FAF7F1;--sp-text:var(--sp-ink);--sp-muted:rgba(var(--sp-ink-rgb),.62);--sp-line:rgba(var(--sp-ink-rgb),.14)}
+.sp-root[data-paper='huanwu'] .sp-float-dot{color:var(--sp-card)}
+.sp-root[data-paper='huanwu'] .sp-level-key[data-level='A']{color:var(--sp-card)}
+.sp-root[data-paper='huanwu'][data-tab='tasks'] .sp-card{background:#C3D276 !important}
+.sp-root[data-paper='huanwu'][data-tab='capacity'] .sp-card{background:rgba(225,214,204,.70) !important;border-color:#D8C6BC !important}
+.sp-root[data-paper='huanwu'][data-tab='capacity'] .sp-cap-box{background:rgba(245,233,224,.52) !important;border-color:#D8C6BC !important}
+.sp-root[data-paper='huanwu'][data-tab='capacity'] .sp-card .sp-muted{color:#5D4A42 !important}
+.sp-root[data-paper='huanwu'] .sp-create-card input:not([type='checkbox']):not([type='radio']),
+.sp-root[data-paper='huanwu'] .sp-create-card select,
+.sp-root[data-paper='huanwu'] .sp-create-card textarea,
+.sp-root[data-paper='huanwu'] .sp-create-card button,
+.sp-root[data-paper='huanwu'] .sp-create-card .sp-btn{background:#F2F7D8 !important}
+.sp-root[data-paper='huanwu'][data-tab='reviews'] .sp-card,
+.sp-root[data-paper='huanwu'][data-tab='honors'] .sp-card{background:#C3D276 !important}
+.sp-root[data-paper='huanwu'][data-tab='plan'] .sp-card{background:#C8D888 !important}
+.sp-root[data-paper='huanwu'][data-tab='week']{--sp-accent:#7B4C45;--sp-accent-rgb:123,76,69}
+.sp-root[data-paper='huanwu'][data-tab='week'] .sp-week-band[data-kind='work']{background:rgba(123,76,69,.14)}
+.sp-root[data-paper='huanwu'][data-tab='week'] .sp-week-cell[data-kind='work']{background:rgba(123,76,69,.055)}
+.sp-root[data-paper='huanwu'][data-tab='week'] .sp-week-cell[data-today='1']{background:rgba(123,76,69,.10)}
+.sp-root[data-paper='huanwu'][data-tab='week'] .sp-week-entry{background:rgba(123,76,69,.17)}
+.sp-root[data-paper='huanwu'][data-tab='capacity'] .sp-cap-table-card{background:rgba(195,210,118,.68) !important;border-color:#B7C879 !important}
+.sp-root[data-paper='huanwu'][data-tab='capacity'] .sp-cap-table-card .sp-cap-table th{background:rgba(184,200,110,.78) !important;color:#2A3324 !important;border-bottom-color:#B7C879 !important}
+.sp-root[data-paper='huanwu'][data-tab='capacity'] .sp-cap-table-card .sp-cap-table td{color:#2A3324;border-bottom-color:rgba(42,51,36,.18) !important}
+.sp-root[data-paper='huanwu'][data-tab='capacity'] .sp-cap-table-card .sp-cap-table tr[data-over='1'] td{background:rgba(216,196,184,.45) !important}
+.sp-root[data-paper='huanwu'][data-tab='board'] .sp-board-card{background:#F2F7D8 !important}
+.sp-root[data-paper='huanwu'][data-tab='reviews'] .sp-review-head .sp-btn{background:#F2F7D8 !important;color:#2A3324 !important}
+.sp-root[data-paper='huanwu'][data-tab='reviews'] .sp-review-period-card{background:#EEECE1 !important}
+.sp-root[data-paper='huanwu'][data-tab='reviews'] .sp-review-period-card{border-color:#D2DEA6 !important}
+.sp-root[data-paper='huanwu'][data-tab='plan'] .sp-plan-nav .sp-btn{background:#F2F7D8 !important;color:#2A3324 !important;border-color:#D8D3C4 !important}
+.sp-root[data-paper='huanwu'][data-tab='plan'] .sp-plan-nav .sp-input{background:#F2F7D8 !important;color:#2A3324 !important}
+.sp-root[data-paper='huanwu'][data-tab='plan'] .sp-check{appearance:none;-webkit-appearance:none;width:16px;height:16px;border:1.5px solid #2A3324;border-radius:3px;background:#F2F7D8;flex:none;display:inline-block;vertical-align:middle;margin-top:2px}
+.sp-root[data-paper='huanwu'][data-tab='plan'] .sp-check:checked{background-color:#8A5E56;border-color:#8A5E56;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3 3 7-7' fill='none' stroke='%23FCFCF3' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-size:13px 13px;background-position:center;background-repeat:no-repeat}
+.sp-root[data-paper='huanwu'][data-tab='tasks'] .sp-project-card{background:#F2F7D8 !important}
+html[data-sp-skin='full'][data-sp-paper='huanwu'] [class*='_card']:has([data-composer-input]){background:#C3D276 !important}
+html[data-sp-skin='full'][data-sp-paper='huanwu'] [class*='_card']:has([data-composer-input]) [data-composer-input],
+html[data-sp-skin='full'][data-sp-paper='huanwu'] [class*='_card']:has([data-composer-input]) textarea,
+html[data-sp-skin='full'][data-sp-paper='huanwu'] [class*='_card']:has([data-composer-input]) input{background:transparent !important;color:#2A3324 !important}
 html[data-sp-skin='full']{background:var(--sp-skin-page)!important;color-scheme:light!important}
 html[data-sp-skin='full'] body{background:var(--sp-skin-page)!important;color:var(--sp-skin-text)!important}
 html[data-sp-skin='full'] *,
@@ -1165,6 +1204,37 @@ html[data-sp-skin='full'][data-sp-paper='quemei'] [data-composer-input],
 html[data-sp-skin='full'][data-sp-paper='quemei'] [data-composer-input] *{
   color:#2F3A2D!important;
   caret-color:#2F3A2D!important;
+}
+html[data-sp-skin='full'][data-sp-paper='huanwu'] [data-message-bubble]{
+  background:#C3D276!important;
+  color:#2A3324!important;
+  border-color:rgba(140,159,69,.4)!important;
+}
+html[data-sp-skin='full'][data-sp-paper='huanwu'] [data-message-bubble] *{
+  color:#2A3324!important;
+  -webkit-text-fill-color:#2A3324!important;
+}
+html[data-sp-skin='full'][data-sp-paper='huanwu'] .cm-stat-header{
+  background:#C3D276!important;
+  color:#2A3324!important;
+  border-color:rgba(140,159,69,.5)!important;
+}
+html[data-sp-skin='full'][data-sp-paper='huanwu'] .cm-stat-header *{
+  color:#2A3324!important;
+  -webkit-text-fill-color:#2A3324!important;
+}
+html[data-sp-skin='full'][data-sp-paper='huanwu'] .cm-stat-header:hover{
+  background:#B4C061!important;
+}
+html[data-sp-skin='full'][data-sp-paper='huanwu'] [class*='toBottom']{
+  background:#C3D276!important;
+  color:#2A3324!important;
+  border:1px solid rgba(140,159,69,.5)!important;
+  box-shadow:0 6px 18px rgba(140,159,69,.18)!important;
+}
+html[data-sp-skin='full'][data-sp-paper='huanwu'] [class*='toBottom'] *{
+  color:#2A3324!important;
+  -webkit-text-fill-color:#2A3324!important;
 }
 /* Keep the plugin's own paper/card hierarchy intact while full skin recolors the host. */
 html[data-sp-skin='full'] .sp-root,
@@ -1395,6 +1465,7 @@ html[data-sp-skin='full'] .sp-week .sp-week-day[data-today='1'] .sp-week-date{
       { id: 'wuxin', labelKey: 'paperWuxin', color: '#BFD1B1' },
       { id: 'yubai', labelKey: 'paperYubai', color: '#C9CFC1' },
       { id: 'quemei', labelKey: 'paperQuemei', color: '#788A6F' },
+      { id: 'huanwu', labelKey: 'paperHuanwu', color: '#F2F7D8' },
       { id: 'none', labelKey: 'paperNone', color: 'transparent' },
     ]
     const THEME_PACKS = [
@@ -1405,6 +1476,7 @@ html[data-sp-skin='full'] .sp-week .sp-week-day[data-today='1'] .sp-week-date{
       wuxin: { page: '#BFD1B1', card: '#F4F0E8', text: '#3F3129', muted: 'rgba(63,49,41,.66)', line: 'rgba(63,49,41,.2)' },
       yubai: { page: '#C9CFC1', card: '#F4F0E8', text: '#3F3129', muted: 'rgba(63,49,41,.66)', line: 'rgba(63,49,41,.2)' },
       quemei: { page: '#788A6F', card: '#F4F0E8', text: '#F4F0E8', muted: 'rgba(244,240,232,.72)', line: 'rgba(244,240,232,.26)' },
+      huanwu: { page: '#F2F7D8', card: '#FCFDF3', text: '#2A3324', muted: '#667351', line: '#DCE6BE', accent: '#8A5E56', olive: '#8C9F45' },
     }
     const ACCENTS = { vitality: '#D9762B' }
     const TYPE_PAIRS = [['I', 'E'], ['N', 'S'], ['T', 'F'], ['J', 'P']]
@@ -1413,7 +1485,7 @@ html[data-sp-skin='full'] .sp-week .sp-week-day[data-today='1'] .sp-week-date{
       const base = String(fallback || '').toUpperCase()
       return TYPE_PAIRS.map((pair, index) => pair.includes(raw[index]) ? raw[index] : (pair.includes(base[index]) ? base[index] : pair[0])).join('')
     }
-    const normalizePaper = (value) => PAPER_THEMES.some((item) => item.id === value) ? value : 'warm'
+    const normalizePaper = (value) => PAPER_THEMES.some((item) => item.id === value) ? value : (value === 'yupian' ? 'huanwu' : 'warm')
     const normalizeTheme = (value) => THEME_PACKS.some((item) => item.id === value) ? value : 'vitality'
     const normalizeSkin = (value) => ['plugin', 'global', 'full'].includes(value) ? value : 'global'
 
@@ -1907,7 +1979,7 @@ html[data-sp-skin='full'] .sp-week .sp-week-day[data-today='1'] .sp-week-date{
             const done = p.stages.filter((s) => s.doneHours >= s.hours - 0.001).length
             const totalHours = p.stages.reduce((a, s) => a + s.hours, 0)
             const doneHours = p.stages.reduce((a, s) => a + Math.min(s.doneHours, s.hours), 0)
-            return e('div', { key: p.id, className: 'sp-card' },
+            return e('div', { key: p.id, className: 'sp-card sp-project-card' },
               e('div', { className: 'sp-row' },
                 e('div', { className: 'sp-grow' },
                   e('div', { className: 'sp-task-line' },
@@ -1968,7 +2040,7 @@ html[data-sp-skin='full'] .sp-week .sp-week-day[data-today='1'] .sp-week-date{
 
       return e('div', null,
         e('div', { className: 'sp-card' },
-          e('div', { className: 'sp-row' },
+          e('div', { className: 'sp-row sp-plan-nav' },
             e(Btn, { onClick: () => setDate(addKey(date, -1)) }, t('prevDay')),
             e('input', {
               className: 'sp-input', type: 'date', value: date, min: first, max: last,
@@ -2070,7 +2142,7 @@ html[data-sp-skin='full'] .sp-week .sp-week-day[data-today='1'] .sp-week-date{
             ),
           ),
         ),
-        e('div', { className: 'sp-card', style: { padding: 0 } },
+        e('div', { className: 'sp-card sp-cap-table-card', style: { padding: 0 } },
           e('div', { className: 'sp-cap-wrap' },
             e('table', { className: 'sp-cap-table' },
               e('thead', null, e('tr', null, ['colDate', 'colWeekday', 'colLoad', 'colLeft', 'colContent'].map((k) => e('th', { key: k }, t(k))))),
@@ -2337,7 +2409,7 @@ html[data-sp-skin='full'] .sp-week .sp-week-day[data-today='1'] .sp-week-date{
     function BoardView({ snap, store }) {
       const t = useT()
       if (!snap.board.length) return e('div', { className: 'sp-card sp-empty' }, t('boardEmpty'))
-      return e('div', { className: 'sp-grid' }, snap.board.map((p) => e('div', { key: p.id, className: 'sp-card', style: { marginBottom: 0 } },
+      return e('div', { className: 'sp-grid' }, snap.board.map((p) => e('div', { key: p.id, className: 'sp-card sp-board-card', style: { marginBottom: 0 } },
         e('div', { className: 'sp-row' },
           e('div', { className: 'sp-grow', style: { fontWeight: 600 } }, p.name),
           p.complete
@@ -2374,7 +2446,7 @@ html[data-sp-skin='full'] .sp-week .sp-week-day[data-today='1'] .sp-week-date{
       const periods = [...snap.state.periods].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
 
       return e('div', null,
-        e('div', { className: 'sp-card' },
+        e('div', { className: 'sp-card sp-review-head' },
           e('div', { className: 'sp-row' },
             e('div', { className: 'sp-grow' },
               e('div', { style: { fontWeight: 600 } }, t('weekReview')),
@@ -2391,7 +2463,7 @@ html[data-sp-skin='full'] .sp-week .sp-week-day[data-today='1'] .sp-week-date{
             e(Btn, { onClick: () => store.request('month') }, t('monthReview')),
           ),
         ),
-        periods.length ? e('div', null, periods.map((p) => e('div', { key: p.id, className: 'sp-card' },
+        periods.length ? e('div', null, periods.map((p) => e('div', { key: p.id, className: 'sp-card sp-review-period-card' },
           e('div', { className: 'sp-row' },
             e('div', { style: { fontWeight: 600 } }, `${p.kind === 'week' ? t('periodWeek') : t('periodMonth')} · ${t('periodRangeLabel', { from: p.from, to: p.to })}`),
             e('div', { className: 'sp-grow' }),
@@ -2561,7 +2633,7 @@ html[data-sp-skin='full'] .sp-week .sp-week-day[data-today='1'] .sp-week-date{
       if (!palette) return () => {}
       const root = document.documentElement
       const body = document.body
-      const accent = ACCENTS[theme] || ACCENTS.vitality
+      const accent = palette.accent || ACCENTS[theme] || ACCENTS.vitality
       const values = {
         '--dsw-alias-bg-base': palette.page,
         '--dsw-alias-bg-layer-1': palette.card,
@@ -2586,6 +2658,15 @@ html[data-sp-skin='full'] .sp-week .sp-week-day[data-today='1'] .sp-week-date{
         values['--dsw-specific-selector'] = 'rgba(244,240,232,.14)'
         values['--dsw-specific-sidebar-fill'] = '#ABB6AB'
         values['--dsw-specific-sidebar-glass-fill'] = '#ABB6AB'
+        values['--dsw-alias-label-caption'] = palette.muted
+      }
+      if (skin === 'full' && paper === 'huanwu') {
+        values['--dsw-specific-input-major'] = palette.card
+        values['--dsw-specific-menu'] = palette.card
+        values['--dsw-menu-surface-fill'] = palette.card
+        values['--dsw-specific-selector'] = palette.line
+        values['--dsw-specific-sidebar-fill'] = palette.page
+        values['--dsw-specific-sidebar-glass-fill'] = palette.page
         values['--dsw-alias-label-caption'] = palette.muted
       }
       const targets = [root, body]
@@ -2653,7 +2734,7 @@ html[data-sp-skin='full'] .sp-week .sp-week-day[data-today='1'] .sp-week-date{
       }, [store])
 
       if (!view.snap) {
-        return e('div', { className: 'sp-root', 'data-paper': view.paper || 'warm', 'data-theme': view.theme || 'vitality' }, e('div', { className: 'sp-inner' },
+        return e('div', { className: 'sp-root', 'data-paper': view.paper || 'warm', 'data-theme': view.theme || 'vitality', 'data-tab': tab }, e('div', { className: 'sp-inner' },
           e('div', { className: 'sp-card' },
             view.err
               ? e(React.Fragment, null,
@@ -2685,7 +2766,7 @@ html[data-sp-skin='full'] .sp-week .sp-week-day[data-today='1'] .sp-week-date{
       }
 
       return e(LocaleContext.Provider, { value: t },
-        e('div', { className: 'sp-root', 'data-paper': view.paper || 'warm', 'data-theme': view.theme || 'vitality' }, e('div', { className: 'sp-inner' },
+        e('div', { className: 'sp-root', 'data-paper': view.paper || 'warm', 'data-theme': view.theme || 'vitality', 'data-tab': tab }, e('div', { className: 'sp-inner' },
           e('div', { className: 'sp-head' },
             e('div', { className: 'sp-grow' },
               e('div', { className: 'sp-title-row' },
