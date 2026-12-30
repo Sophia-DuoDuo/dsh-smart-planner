@@ -1,6 +1,6 @@
 {
   "name": "dsh-smart-planner",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "type": "module",
   "description": "A quiet two-mode task planner for DeepSeek Harness: AndSophia staged projects, weekly timetable, capacity and reviews; LikeYu notes, project tasks with due dates and loose progress; seven paper skins, dual personas, a weekly quote, and bird/fish header icons.",
   "exports": {

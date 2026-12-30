@@ -17,7 +17,7 @@ dsh plugin --profile web add dsh-smart-planner
 
 要求：DSH `>=0.2.2-rc.3`，Web UI。
 
-> 1.4.0 修复了 1.3.5–1.3.99 的市场安装/启动问题：`cordis.patch.yml` 的模块名与包名不一致导致 `ERR_MODULE_NOT_FOUND`、插件列表显示「启动时没能加载」。请使用 1.4.0 或更高版本。
+> 1.4.1 修复了 1.3.5–1.3.99 的市场安装/启动问题：`cordis.patch.yml` 的模块名与包名不一致导致 `ERR_MODULE_NOT_FOUND`、插件列表显示「启动时没能加载」。请使用 1.4.1 或更高版本。
 
 ## 功能
 
