@@ -141,6 +141,7 @@ const DEFAULT_WEEK_TIMES = {
 }
 
 const DEFAULTS = {
+  mode: 'A',
   reviewTime: '21:30',
   morningTime: '08:00',
   weeklyHours: 42,
@@ -228,6 +229,96 @@ const normalizeTimetable = (raw) => {
   return { entries: list.map(cleanTimetableEntry).filter(Boolean) }
 }
 
+const isDateKey = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))
+const cleanLikeyuDue = (value) => String(value || '').trim().slice(0, 80)
+const parseLikeyuDateOne = (text) => {
+  const raw = String(text || '').trim()
+  if (!raw) return { y: '', m: '', d: '' }
+  let mt = raw.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/)
+  if (mt) return { y: mt[1], m: mt[2] ? String(Number(mt[2])) : '', d: mt[3] ? String(Number(mt[3])) : '' }
+  mt = raw.match(/^(?:(\d{1,4})年)?\s*(?:(\d{1,2})月)?\s*(?:(\d{1,2})日)?\s*(?:[底初末中])?$/)
+  if (!mt) return { y: '', m: '', d: '' }
+  return {
+    y: mt[1] || '',
+    m: mt[2] ? String(Number(mt[2])) : '',
+    d: mt[3] ? String(Number(mt[3])) : '',
+  }
+}
+const likeyuDueSortKey = (due, today = todayKey()) => {
+  const text = cleanLikeyuDue(due)
+  if (!text) return ''
+  const pieces = /[年月日]/.test(text)
+    ? text.split(/\s*(?:到|至|—|–|-)\s*/)
+    : text.split(/\s*(?:到|至|—|–)\s*/)
+  const start = parseLikeyuDateOne(pieces[0])
+  const end = parseLikeyuDateOne(pieces[1] || '')
+  const ty = String(today || '').slice(0, 4) || '0000'
+  const y = start.y || end.y || ty
+  const m = start.m || '01'
+  const d = start.d || '01'
+  return `${y.padStart(4, '0')}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`
+}
+const sortLikeyuTasks = (tasks, today) => [...tasks].sort((a, b) => {
+  const ka = likeyuDueSortKey(a.due, today)
+  const kb = likeyuDueSortKey(b.due, today)
+  if (ka && kb && ka !== kb) return ka < kb ? -1 : 1
+  if (ka && !kb) return -1
+  if (!ka && kb) return 1
+  return String(a.createdAt || '').localeCompare(String(b.createdAt || ''))
+})
+
+function normalizeLikeyu(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {}
+  const now = new Date().toISOString()
+  const notes = (Array.isArray(src.notes) ? src.notes : [])
+    .filter((n) => n && typeof n === 'object')
+    .map((n) => ({
+      id: String(n.id || uid('n')),
+      title: String(n.title || '').slice(0, 200),
+      body: String(n.body || '').slice(0, 200000),
+      createdAt: n.createdAt || now,
+      updatedAt: n.updatedAt || n.createdAt || now,
+    }))
+  const noteIds = new Set(notes.map((n) => n.id))
+  const tasks = (Array.isArray(src.tasks) ? src.tasks : [])
+    .filter((t) => t && typeof t === 'object')
+    .map((t) => ({
+      id: String(t.id || uid('lt')),
+      title: String(t.title || '未命名任务').trim().slice(0, 500) || '未命名任务',
+      due: cleanLikeyuDue(t.due),
+      done: Boolean(t.done),
+      doneAt: t.doneAt || null,
+      noteId: noteIds.has(t.noteId) ? t.noteId : '',
+      createdAt: t.createdAt || now,
+    }))
+  const weeklyNotes = {}
+  if (src.weeklyNotes && typeof src.weeklyNotes === 'object') {
+    for (const [key, value] of Object.entries(src.weeklyNotes)) {
+      if (!isDateKey(key)) continue
+      const text = String(value && typeof value === 'object' ? value.text || '' : value || '').slice(0, 200000)
+      if (!text.trim()) continue
+      weeklyNotes[mondayOfKey(key)] = { text, updatedAt: (value && value.updatedAt) || now }
+    }
+  }
+  const dailyReviews = {}
+  if (src.dailyReviews && typeof src.dailyReviews === 'object') {
+    for (const [key, value] of Object.entries(src.dailyReviews)) {
+      if (!isDateKey(key)) continue
+      const text = String(value && typeof value === 'object' ? value.text || '' : value || '').slice(0, 200000)
+      if (!text.trim()) continue
+      dailyReviews[key] = { text, updatedAt: (value && value.updatedAt) || now }
+    }
+  }
+  const orderMode = src.orderMode === 'manual' ? 'manual' : 'due'
+  return {
+    orderMode,
+    notes,
+    tasks: orderMode === 'manual' ? tasks : sortLikeyuTasks(tasks),
+    weeklyNotes,
+    dailyReviews,
+  }
+}
+
 function emptyState() {
   return {
     version: 1,
@@ -239,6 +330,7 @@ function emptyState() {
     dayPlans: {},
     acks: {},
     timetable: { entries: [] },
+    likeyu: normalizeLikeyu({}),
   }
 }
 
@@ -248,6 +340,7 @@ function normalize(raw) {
   const settings = {
     ...base.settings,
     ...(raw.settings || {}),
+    mode: raw.settings?.mode === 'B' ? 'B' : 'A',
     reviewTime: timeText(raw.settings?.reviewTime, base.settings.reviewTime),
     morningTime: timeText(raw.settings?.morningTime, base.settings.morningTime),
     dayCapacity: { ...base.settings.dayCapacity, ...(raw.settings?.dayCapacity || {}) },
@@ -262,12 +355,13 @@ function normalize(raw) {
     version: 1,
     settings,
     projects: Array.isArray(raw.projects) ? raw.projects : [],
-    reviews: Array.isArray(raw.reviews) ? raw.reviews : [],
-    periods: Array.isArray(raw.periods) ? raw.periods : [],
+    reviews: Array.isArray(raw.reviews) ? raw.reviews.filter((r) => r && String(r.reflection || '').trim()) : [],
+    periods: Array.isArray(raw.periods) ? raw.periods.filter((p) => p && (String(p.reflection || '').trim() || String(p.planNote || '').trim())) : [],
     honors: Array.isArray(raw.honors) ? raw.honors : [],
     dayPlans: raw.dayPlans && typeof raw.dayPlans === 'object' ? raw.dayPlans : {},
     acks: raw.acks && typeof raw.acks === 'object' ? raw.acks : {},
     timetable: normalizeTimetable(raw.timetable),
+    likeyu: normalizeLikeyu(raw.likeyu),
   }
   state.projects = state.projects.map((p) => {
     const stages = (Array.isArray(p.stages) ? p.stages : []).map((s) => {
@@ -324,15 +418,19 @@ function normalize(raw) {
       stages,
     }
   })
-  state.honors = state.honors.map((h) => ({
-    id: h.id || uid('h'),
-    projectId: String(h.projectId || ''),
-    projectName: String(h.projectName || '已完成项目'),
-    type: TYPES[h.type] ? h.type : 'other',
-    hours: Math.max(0, num(h.hours, 0)),
-    completedAt: h.completedAt || new Date().toISOString(),
-    awardedAt: h.awardedAt || h.completedAt || new Date().toISOString(),
-  })).filter((h) => h.projectName)
+  state.honors = state.honors.map((h) => {
+    const isLikeyu = h.source === 'likeyu' || h.type === 'likeyu'
+    return {
+      id: h.id || uid('h'),
+      projectId: String(h.projectId || (isLikeyu ? `likeyu:${String(h.taskId || '')}` : '')),
+      projectName: String(h.projectName || (isLikeyu ? 'LikeYu 任务' : '已完成项目')),
+      type: isLikeyu ? 'likeyu' : (TYPES[h.type] ? h.type : 'other'),
+      hours: isLikeyu ? 0 : Math.max(0, num(h.hours, 0)),
+      completedAt: h.completedAt || new Date().toISOString(),
+      awardedAt: h.awardedAt || h.completedAt || new Date().toISOString(),
+      ...(isLikeyu ? { source: 'likeyu', taskId: String(h.taskId || '') } : {}),
+    }
+  }).filter((h) => h.projectName)
   const dayPlans = {}
   for (const [key, value] of Object.entries(state.dayPlans)) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || !value || typeof value !== 'object' || !Array.isArray(value.tasks)) continue
@@ -392,8 +490,49 @@ function rememberDayPlan(state, plan, date) {
   return true
 }
 
+function syncLikeyuHonors(state) {
+  let changed = false
+  if (!state.likeyu) state.likeyu = normalizeLikeyu({})
+  const tasks = state.likeyu.tasks || []
+  const byId = new Map(tasks.map((t) => [t.id, t]))
+  const kept = []
+  for (const h of state.honors) {
+    if (h.source !== 'likeyu') { kept.push(h); continue }
+    const task = byId.get(h.taskId)
+    if (!task || !task.done) { changed = true; continue }
+    if (!task.doneAt) { task.doneAt = h.completedAt || new Date().toISOString(); changed = true }
+    if (h.projectName !== task.title || h.completedAt !== task.doneAt) {
+      h.projectName = task.title
+      h.completedAt = task.doneAt
+      changed = true
+    }
+    kept.push(h)
+  }
+  state.honors = kept
+  for (const task of tasks) {
+    if (!task.done) continue
+    if (!task.doneAt) { task.doneAt = new Date().toISOString(); changed = true }
+    if (!state.honors.some((h) => h.source === 'likeyu' && h.taskId === task.id)) {
+      state.honors.push({
+        id: uid('h'),
+        projectId: `likeyu:${task.id}`,
+        projectName: task.title,
+        type: 'likeyu',
+        hours: 0,
+        completedAt: task.doneAt,
+        awardedAt: task.doneAt,
+        source: 'likeyu',
+        taskId: task.id,
+      })
+      changed = true
+    }
+  }
+  return changed
+}
+
 function syncCompletion(state) {
   let changed = false
+  if (syncLikeyuHonors(state)) changed = true
   for (const p of state.projects) {
     if (projectDone(p)) {
       if (!p.completedAt) { p.completedAt = latestStageDoneAt(p); changed = true }
@@ -849,6 +988,7 @@ export function apply(ctx, config = {}) {
   if (config.settings && typeof config.settings === 'object') {
     state.settings = { ...state.settings, ...config.settings }
   }
+  state.settings.mode = state.settings.mode === 'B' ? 'B' : 'A'
   if (syncCompletion(state)) save()
 
   const findProject = (projectId) => state.projects.find((p) => p.id === projectId)
@@ -859,6 +999,8 @@ export function apply(ctx, config = {}) {
     }
     return null
   }
+  const findLikeyuTask = (taskId) => (state.likeyu?.tasks || []).find((t) => t.id === taskId)
+  const findLikeyuNote = (noteId) => (state.likeyu?.notes || []).find((n) => n.id === noteId)
 
   const touch = () => {
     for (const p of state.projects) {
@@ -1048,6 +1190,7 @@ export function apply(ctx, config = {}) {
       }
       case 'settings': {
         const next = { ...state.settings, ...(action.settings || {}) }
+        next.mode = next.mode === 'B' ? 'B' : 'A'
         next.reviewTime = timeText(next.reviewTime, state.settings.reviewTime)
         next.morningTime = timeText(next.morningTime, state.settings.morningTime)
         next.maxHighPerDay = clamp(num(next.maxHighPerDay, 2), 1, 5)
@@ -1092,50 +1235,33 @@ export function apply(ctx, config = {}) {
       }
       case 'review': {
         const key = /^\d{4}-\d{2}-\d{2}$/.test(String(action.date || '')) ? action.date : todayKey()
-        const items = (Array.isArray(action.items) ? action.items : []).map((item) => {
-          const hit = findStage(item.taskId)
-          const done = Boolean(item.done)
-          const hours = Math.max(0.25, num(item.hours, hit ? hit.stage.hours : 1))
-          if (hit) completeChunk(item.taskId, key, done, hours)
-          let movedTo = ''
-          if (hit && !done) {
-            const move = item.move === 'buffer' || item.move === 'gap' ? item.move : 'keep'
-            if (move === 'buffer') {
-              const target = hit.project.buffer === 'day' && hit.project.bufferDate && hit.project.bufferDate > todayKey()
-                ? hit.project.bufferDate
-                : (addDaysKey(hit.project.due, -1) > todayKey() ? addDaysKey(hit.project.due, -1) : '')
-              if (target) {
-                hit.stage.pinned = target
-                hit.stage.manual = true
-                movedTo = target
-              }
-            } else if (move === 'gap') {
-              hit.stage.pinned = null
-              hit.stage.manual = false
-            }
+        let rate = action.rate === undefined || action.rate === null || action.rate === ''
+          ? null : Math.max(0, Math.min(100, Math.round(num(action.rate, 0))))
+        const items = Array.isArray(action.items) ? action.items : []
+        if (items.length) {
+          let doneCount = 0
+          for (const item of items) {
+            const hit = findStage(item.taskId)
+            const done = Boolean(item.done)
+            const hours = Math.max(0.25, num(item.hours, hit ? hit.stage.hours : 1))
+            if (hit) completeChunk(item.taskId, key, done, hours)
+            if (done) doneCount += 1
           }
-          return {
-            taskId: item.taskId,
-            title: (hit && hit.stage.title) || String(item.title || ''),
-            project: (hit && hit.project.name) || '',
-            hours,
-            done,
-            reason: done ? '' : (REASONS.includes(item.reason) ? item.reason : (item.reason ? String(item.reason) : '')),
-            note: item.note || '',
-            move: done ? '' : (item.move === 'buffer' || item.move === 'gap' ? item.move : 'keep'),
-            movedTo,
-          }
-        })
+          if (rate === null) rate = Math.round(doneCount / items.length * 100)
+        }
+        const reflection = String(action.reflection || '').trim()
+        state.reviews = state.reviews.filter((r) => r.date !== key)
+        if (!reflection) {
+          touch()
+          return { ok: true, review: null, removed: true }
+        }
         const record = {
           id: uid('r'),
           date: key,
           createdAt: new Date().toISOString(),
-          items,
-          tomorrow: Array.isArray(action.tomorrow) ? action.tomorrow.map(String) : [],
-          reflection: String(action.reflection || ''),
+          rate: rate === null ? 0 : rate,
+          reflection,
         }
-        record.advice = reviewAdvice(state, record)
-        state.reviews = state.reviews.filter((r) => r.date !== key)
         state.reviews.push(record)
         state.reviews.sort((a, b) => (a.date < b.date ? -1 : 1))
         touch()
@@ -1145,6 +1271,13 @@ export function apply(ctx, config = {}) {
         const kind = action.kind === 'month' ? 'month' : 'week'
         const range = periodRange(kind)
         const stats = summarize(state, range.from, range.to)
+        const reflection = String(action.reflection || '').trim()
+        const planNote = String(action.planNote || '').trim()
+        state.periods = state.periods.filter((p) => !(p.kind === kind && p.key === range.key))
+        if (!reflection && !planNote) {
+          touch()
+          return { ok: true, period: null, removed: true }
+        }
         const record = {
           id: uid('pe'),
           kind,
@@ -1153,14 +1286,179 @@ export function apply(ctx, config = {}) {
           to: range.to,
           createdAt: new Date().toISOString(),
           stats,
-          reflection: String(action.reflection || ''),
-          planNote: String(action.planNote || ''),
+          reflection,
+          planNote,
         }
-        state.periods = state.periods.filter((p) => !(p.kind === kind && p.key === range.key))
         state.periods.push(record)
         state.periods.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
         touch()
         return { ok: true, period: record }
+      }
+      case 'reviewDelete': {
+        const id = String(action.id || '')
+        const date = String(action.date || '')
+        const before = state.reviews.length
+        state.reviews = state.reviews.filter((r) => !(id ? r.id === id : (date && r.date === date)))
+        touch()
+        return { ok: true, removed: before !== state.reviews.length }
+      }
+      case 'periodDelete': {
+        const id = String(action.id || '')
+        const before = state.periods.length
+        state.periods = state.periods.filter((p) => p.id !== id)
+        touch()
+        return { ok: true, removed: before !== state.periods.length }
+      }
+      case 'mode': {
+        state.settings.mode = action.mode === 'B' || action.mode === 'likeyu' ? 'B' : 'A'
+        touch()
+        return { ok: true, mode: state.settings.mode }
+      }
+      case 'likeyuNoteCreate': {
+        const now = new Date().toISOString()
+        const note = {
+          id: uid('n'),
+          title: String(action.title || '').trim().slice(0, 200),
+          body: String(action.body || '').slice(0, 200000),
+          createdAt: now,
+          updatedAt: now,
+        }
+        state.likeyu.notes.unshift(note)
+        touch()
+        return { ok: true, note, id: note.id }
+      }
+      case 'likeyuNoteUpdate': {
+        const note = findLikeyuNote(action.id)
+        if (!note) return { ok: false, error: '便签不存在' }
+        if (typeof action.title === 'string') note.title = action.title.slice(0, 200)
+        if (typeof action.body === 'string') note.body = action.body.slice(0, 200000)
+        note.updatedAt = new Date().toISOString()
+        touch()
+        return { ok: true, note }
+      }
+      case 'likeyuNoteDelete': {
+        const id = String(action.id || '')
+        state.likeyu.notes = state.likeyu.notes.filter((n) => n.id !== id)
+        for (const t of state.likeyu.tasks) if (t.noteId === id) t.noteId = ''
+        touch()
+        return { ok: true }
+      }
+      case 'likeyuTaskCreate': {
+        const items = Array.isArray(action.items) ? action.items : [action]
+        const now = new Date().toISOString()
+        const created = []
+        for (const item of items.slice(0, 200)) {
+          const title = String(item?.title || '').trim().slice(0, 500)
+          if (!title) continue
+          const noteId = findLikeyuNote(item?.noteId) ? item.noteId : ''
+          created.push({
+            id: uid('lt'),
+            title,
+            due: cleanLikeyuDue(item?.due),
+            done: false,
+            doneAt: null,
+            noteId,
+            createdAt: now,
+          })
+        }
+        if (!created.length) return { ok: false, error: '请先输入任务内容' }
+        state.likeyu.tasks.push(...created)
+        if (state.likeyu.orderMode !== 'manual') {
+          state.likeyu.tasks = sortLikeyuTasks(state.likeyu.tasks)
+          state.likeyu.orderMode = 'due'
+        }
+        touch()
+        return { ok: true, tasks: created }
+      }
+      case 'likeyuTaskUpdate': {
+        const task = findLikeyuTask(action.id)
+        if (!task) return { ok: false, error: '任务不存在' }
+        if (typeof action.title === 'string' && action.title.trim()) {
+          task.title = action.title.trim().slice(0, 500)
+        }
+        if (action.due !== undefined) {
+          task.due = cleanLikeyuDue(action.due)
+          if (state.likeyu.orderMode !== 'manual') {
+            state.likeyu.tasks = sortLikeyuTasks(state.likeyu.tasks)
+            state.likeyu.orderMode = 'due'
+          }
+        }
+        if (action.done !== undefined) {
+          const done = Boolean(action.done)
+          if (done && !task.done) {
+            task.done = true
+            task.doneAt = new Date().toISOString()
+          } else if (!done) {
+            task.done = false
+            task.doneAt = null
+          }
+        }
+        touch()
+        return { ok: true, task }
+      }
+      case 'likeyuTaskComplete':
+      case 'likeyuTaskSetDone': {
+        const task = findLikeyuTask(action.id || action.taskId)
+        if (!task) return { ok: false, error: '任务不存在' }
+        const done = action.done === undefined ? Boolean(action.status === 'done') : Boolean(action.done)
+        if (done && !task.done) {
+          task.done = true
+          task.doneAt = new Date().toISOString()
+        } else if (!done && task.done) {
+          task.done = false
+          task.doneAt = null
+        }
+        touch()
+        return { ok: true, task }
+      }
+      case 'likeyuTaskDelete': {
+        const id = String(action.id || action.taskId || '')
+        state.likeyu.tasks = state.likeyu.tasks.filter((t) => t.id !== id)
+        state.honors = state.honors.filter((h) => !(h.source === 'likeyu' && h.taskId === id))
+        touch()
+        return { ok: true }
+      }
+      case 'likeyuTaskReorder': {
+        const ids = Array.isArray(action.ids) ? action.ids.map(String) : []
+        const map = new Map(state.likeyu.tasks.map((t) => [t.id, t]))
+        const ordered = []
+        for (const id of ids) {
+          const task = map.get(id)
+          if (task) {
+            ordered.push(task)
+            map.delete(id)
+          }
+        }
+        for (const task of map.values()) ordered.push(task)
+        state.likeyu.tasks = ordered
+        state.likeyu.orderMode = 'manual'
+        touch()
+        return { ok: true }
+      }
+      case 'likeyuTaskSortByDue': {
+        state.likeyu.tasks = sortLikeyuTasks(state.likeyu.tasks)
+        state.likeyu.orderMode = 'due'
+        touch()
+        return { ok: true }
+      }
+      case 'likeyuWeeklyNoteSave': {
+        const rawKey = String(action.weekStart || '')
+        if (!isDateKey(rawKey)) return { ok: false, error: '日期无效' }
+        const key = mondayOfKey(rawKey)
+        const text = String(action.text || '').slice(0, 200000)
+        if (text.trim()) state.likeyu.weeklyNotes[key] = { text, updatedAt: new Date().toISOString() }
+        else delete state.likeyu.weeklyNotes[key]
+        touch()
+        return { ok: true }
+      }
+      case 'likeyuReviewSave': {
+        const key = String(action.date || '')
+        if (!isDateKey(key)) return { ok: false, error: '日期无效' }
+        const text = String(action.text || '').slice(0, 200000)
+        if (text.trim()) state.likeyu.dailyReviews[key] = { text, updatedAt: new Date().toISOString() }
+        else delete state.likeyu.dailyReviews[key]
+        touch()
+        return { ok: true }
       }
       default:
         return { ok: false, error: `未知操作: ${type}` }
@@ -1244,7 +1542,7 @@ export function apply(ctx, config = {}) {
     description:
       '管理「智能任务规划助手」里的项目、阶段任务与每日排期。用户给出项目名称 + 截止日期 + 任务类型时，用 create 自动拆阶段并排期。'
       + '类型：paper 论文类（政策文本收集→文献阅读→编码维度→框架→初稿→修改）、exam 英语备考（词汇→专项→真题模考→错题复盘）、report 汇报类（材料→提纲→初稿/PPT→演练）、admin 事务类（按截止倒排）、other 其他（自定义）。'
-      + '动作：create 新建项目（先告知截止前剩余可用时间，再确认四件事：等级 A/B/C、目标任务总时长小时、缓冲天数（0–14，0 不留）、分几次完成；缺少时返回 needsInput，请先问用户再重试）；add 给项目加阶段；update 改标题/时长/固定日期/取消固定；complete 勾选或取消完成；remove 删除任务或项目；list 查看项目与阶段 id；plan 看某天起若干天的排期；capacity 看逐日容量（日期/星期/已排/上限/剩余/内容）；board 看项目完成率；review 提交晚间复盘（逐项完成情况 + 未完成原因 + 挪到缓冲日/剩余空档 + 次日任务）；period 保存周/月回顾；settings 修改复盘时间、提醒时间、每周可用小时等。'
+      + '动作：create 新建项目（先告知截止前剩余可用时间，再确认四件事：等级 A/B/C、目标任务总时长小时、缓冲天数（0–14，0 不留）、分几次完成；缺少时返回 needsInput，请先问用户再重试）；add 给项目加阶段；update 改标题/时长/固定日期/取消固定；complete 勾选或取消完成；remove 删除任务或项目；list 查看项目与阶段 id；plan 看某天起若干天的排期；capacity 看逐日容量（日期/星期/已排/上限/剩余/内容）；board 看项目完成率；review 提交复盘（完成率 0-100 + 反思）；period 保存周/月回顾；settings 修改复盘时间、提醒时间、每周可用小时等。'
       + '每天高优先级任务上限 2 个；人工固定日期优先于容量上限。create / plan / capacity / board 会返回 capacitySummary 和 bufferSummary，告知今天、本周、未来几天的已排、剩余容量与缓冲日。',
     parameters: {
       type: 'object',
@@ -1305,6 +1603,7 @@ export function apply(ctx, config = {}) {
             required: ['taskId', 'done'],
           },
         },
+        rate: { type: 'number', description: 'review：完成率 0–100。' },
         tomorrow: { type: 'array', items: { type: 'string' }, description: 'review：确认的次日任务 id。' },
         reflection: { type: 'string', description: 'review/period：时间利用反思。' },
         planNote: { type: 'string', description: 'period：下周安排或下月方向。' },
@@ -1536,4 +1835,4 @@ export function apply(ctx, config = {}) {
   ctx.logger?.info?.(`[smart-planner] 数据文件: ${dataFile}`)
 }
 
-export const __test__ = { buildPlan, normalize, makeStages, scaleStages, board, summaries, periodRange, capacityRows, capacityText, bufferInfo, bufferText, deadlineInfo, syncCompletion, reviewAdvice, projectDone, personaPrompt, PERSONA_STACKS, FUNCTION_INFO, TEMPLATES }
+export const __test__ = { buildPlan, normalize, makeStages, scaleStages, board, summaries, periodRange, capacityRows, capacityText, bufferInfo, bufferText, deadlineInfo, syncCompletion, syncLikeyuHonors, reviewAdvice, projectDone, personaPrompt, normalizeLikeyu, sortLikeyuTasks, cleanLikeyuDue, likeyuDueSortKey, PERSONA_STACKS, FUNCTION_INFO, TEMPLATES }

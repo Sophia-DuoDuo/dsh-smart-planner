@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "智能任务规划助手",
-    "description": "面向 DeepSeek Harness 的任务规划助手：项目拆阶段、一周课程表、缓冲日、容量看板、补复盘、A/B/C 任务等级、燧燧与小王子双角色画像、活力主题与整皮肤、五种纸色、手绘樱桃功勋与固定飞鸟会话。",
+    "description": "面向 DeepSeek Harness 的任务规划助手：AndSophia 项目规划与 LikeYu 随手记/截止日期双模式、周课表、容量与复盘完成率、七种纸色皮肤、每周一句、双人格协作，以及对话标题前的飞鸟/小鱼图标。",
     "detail": "docs/DETAIL.md"
   }
 }

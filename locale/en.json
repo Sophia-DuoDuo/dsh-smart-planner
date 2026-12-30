@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Smart task planner",
-    "description": "Task planner for DeepSeek Harness: staged projects, weekly timetable, buffers, capacity, catch-up review, A/B/C levels, dual-persona coaching for robot and client, Vitality theme with full-skin scope, five paper grounds, hand-drawn cherry honors, and a pinned bird chat.",
+    "description": "A quiet task planner for DeepSeek Harness: AndSophia staged projects, weekly timetable, capacity and review rates; LikeYu notes and project tasks with due dates; seven paper skins, dual-persona coaching, a weekly quote, and bird/fish header icons.",
     "detail": "docs/DETAIL.md"
   }
 }
